@@ -39,7 +39,7 @@ function CoursePicker({ value, onChange, errors }: { value: string; onChange: (v
     <span id="course-label" className="text-sm font-semibold">Curso<Required /></span>
     <input type="hidden" name="course" value={value} />
     <button ref={button} id="course-trigger" type="button" aria-labelledby="course-label course-value" aria-expanded={open}
-      aria-controls={open ? panelId : undefined} aria-invalid={Boolean(errors?.course)} aria-describedby={errors?.course ? "course-error" : undefined}
+      aria-controls={open ? panelId : undefined} data-invalid={Boolean(errors?.course)} aria-describedby={errors?.course ? "course-error" : undefined}
       onClick={() => setOpen(current => !current)} className={fieldClass + " flex items-center justify-between gap-3 py-2 text-left"}>
       <span id="course-value">{value || "Selecione seu curso na UFS"}</span><ChevronDown aria-hidden="true" className="size-4 shrink-0" />
     </button>

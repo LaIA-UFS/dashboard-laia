@@ -18,6 +18,7 @@ const database = buildNotionDatabase(rows.members, rows.projects, {
   membersDataSourceId: config.members,
   projectsDataSourceId: config.projects,
 });
+await mkdir(path.resolve("db"), { recursive: true });
 const destination = path.resolve("db/db.json");
 try {
   const previous = await readFile(destination);

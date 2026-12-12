@@ -1,3 +1,4 @@
+import {mkdirSync} from "node:fs";
 import { getResponseStoreConfig } from "../forms/response-store.ts";
 import { getNotionConfig } from "../notion/config.ts";
 import type { State } from "./model.ts";
@@ -22,6 +23,7 @@ function local() {
     const sqlite = process.getBuiltinModule(
       "node:sqlite",
     ) as typeof import("node:sqlite");
+    if(!process.env.LAIA_DB_PATH)mkdirSync(path.join(process.cwd(),"db"),{recursive:true});
     db = new sqlite.DatabaseSync(
       process.env.LAIA_DB_PATH ||
         path.join(process.cwd(), "db", "portal.sqlite"),

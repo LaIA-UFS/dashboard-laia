@@ -8,7 +8,7 @@ import { syncDirectory } from "../lib/portal/accounts.ts";
 if (process.env.VERCEL_ENV === "production") {
   const cfg = getNotionConfig();
   if (
-    !cfg.token ||
+    !cfg.token || !process.env.INSTITUTIONAL_EMAIL?.trim() ||
     !getResponseStoreConfig() ||
     !process.env.ADMIN_PASSWORD_HASH ||
     (process.env.SESSION_SECRET?.length ?? 0) < 32

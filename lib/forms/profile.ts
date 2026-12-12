@@ -11,9 +11,9 @@ export const profileAnswerSchema = z.object({
   additionalTechs: selections.optional(),
   communication: selections.optional(),
   course: z.string().trim().min(2, "Informe seu curso.").max(120, "Use até 120 caracteres."),
-  availability: z.enum(AVAILABILITY_OPTIONS, { errorMap: () => ({ message: "Escolha sua disponibilidade semanal." }) }),
+  availability: z.enum(AVAILABILITY_OPTIONS, { error: () => ({ message: "Escolha sua disponibilidade semanal." }) }),
   revision: z.string().regex(/^[a-f\d]{64}$/, "Recarregue o formulário antes de enviar."),
-  confirmed: z.literal(true, { errorMap: () => ({ message: "Confira e confirme as informações antes de enviar." }) }),
+  confirmed: z.literal(true, { error: () => ({ message: "Confira e confirme as informações antes de enviar." }) }),
 }).strict();
 
 export const progressSchema = z.object({

@@ -1,12 +1,11 @@
 import type { Metadata } from 'next'
 import "@fontsource-variable/space-grotesk/index.css"
-import { AppAnalytics } from '@/components/app-analytics'
 import './globals.css'
 
 
 export const metadata: Metadata = {
-  title: 'LaIAMAP | Painel da LaIA',
-  description: 'Painel de mapeamento de perfis da Liga Acadêmica de Inteligência Artificial',
+  title:"LaIAMAP",
+  robots:{index:false,follow:false,nocache:true},
 }
 
 export default function RootLayout({
@@ -21,7 +20,6 @@ export default function RootLayout({
       </head>
       <body className={`font-sans antialiased`}>
         {children}
-        <AppAnalytics />
       </body>
     </html>
   )

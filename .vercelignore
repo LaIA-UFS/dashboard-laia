@@ -1,10 +1,10 @@
 .git
 .next
 node_modules
-.env*
-!.env.example
-db/backups
 notebooks
 *.tsbuildinfo
-
-db/*.sqlite*
+db/
+private/
+public/members/
+.env*
+*.bundle

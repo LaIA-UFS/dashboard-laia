@@ -73,6 +73,7 @@ export async function readDatabase(): Promise<DatabaseFile> {
       { revalidate: 30, tags: ["laia-notion"] },
     )();
   }
+  if(process.env.VERCEL)throw new MemberServiceError("Fonte de dados indisponível.");
   const fileContent = await readFile(DB_PATH, "utf-8");
   const parsed = JSON.parse(fileContent) as Partial<DatabaseFile>;
 
@@ -86,7 +87,7 @@ export async function readDatabase(): Promise<DatabaseFile> {
     parsed.notion.projectsDataSourceId !== config.projects
   ) {
     throw new MemberServiceError(
-      "Sincronize as bases da LaIA antes de abrir o dashboard. Consulte a configuração do Notion no README.",
+      "Sincronize as bases da LaIA antes de abrir o dashboard.",
     );
   }
 

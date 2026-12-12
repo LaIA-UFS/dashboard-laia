@@ -35,3 +35,15 @@ db/*.tmp
 *.tsbuildinfo
 
 db/*.sqlite*
+
+# Dados privados e exportações locais
+/db/
+/public/members/
+/private/
+*.bundle
+*.pem
+*.p12
+*.key
+*.sqlite*
+client_secret*.json
+credentials*.json
