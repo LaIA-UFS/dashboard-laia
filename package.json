@@ -9,7 +9,7 @@
     "dev": "next dev",
     "access:sync": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/access-sync.mjs",
     "test:portal": "node --experimental-strip-types --test tests/portal.test.mjs",
-    "build": "next build",
+    "build": "next build && node --experimental-strip-types scripts/check-production.mjs",
     "start": "next start",
     "lint": "eslint .",
     "sync:notion": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/sync-notion.mjs",

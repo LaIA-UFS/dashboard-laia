@@ -131,6 +131,29 @@ export function Management({ v, run, target }: Props) {
           >
             Sincronizar Notion
           </button>
+          {v.me.id === "root" && (
+            <form
+              action="/api/portal/acessos"
+              method="post"
+              onSubmit={(event) => {
+                if (
+                  !confirm(
+                    "Gerar um PDF privado com as senhas pendentes de todos os integrantes ativos? A retirada ativa esses acessos e só pode ser feita uma vez.",
+                  )
+                )
+                  event.preventDefault();
+              }}
+            >
+              <button
+                className="btn"
+                disabled={
+                  !v.people.some((p) => p.pending && p.status === "ACTIVE")
+                }
+              >
+                Baixar acessos em PDF
+              </button>
+            </form>
+          )}
           <button className="btn" onClick={() => select("team")}>
             <Users size={15} />
             Diretorias

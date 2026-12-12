@@ -266,3 +266,18 @@ test("reuniões gerais e de diretoria, edição e auditoria", async () => {
     ),
   );
 });
+
+test("exportação exclusiva, campos copiáveis e retirada única", async () => {
+  const { exportAccess } = await import("../lib/portal/export.ts");
+  const directorSession = (await readState()).sessions;
+  const key = Object.keys(directorSession).find(
+    (k) => directorSession[k].user === director,
+  );
+  assert.ok(key);
+  await assert.rejects(exportAccess(key), Problem);
+  const pdf = await PDFDocument.load(await exportAccess(admin));
+  const fields = pdf.getForm().getFields();
+  assert.equal(fields.length, 4);
+  assert.ok(fields.every((f) => f.getText().length > 0));
+  await assert.rejects(exportAccess(admin), Problem);
+});

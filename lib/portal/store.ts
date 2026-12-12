@@ -4,7 +4,12 @@ import type { State } from "./model.ts";
 import type { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 
-const prefix = () => "laia:portal:v1:" + getNotionConfig().members + ":";
+const prefix = () =>
+  (process.env.VERCEL_ENV === "preview"
+    ? "laia:preview:portal:v1:"
+    : "laia:portal:v1:") +
+  getNotionConfig().members +
+  ":";
 let db: DatabaseSync | undefined;
 function local() {
   if (
