@@ -18,6 +18,22 @@ function eligible(u: User) {
     !u.email
   );
 }
+export async function accountDirectory() {
+  const state = await readState();
+  return Object.values(state.users)
+    .filter(
+      (u) =>
+        eligible(u) &&
+        !state.claims?.some(
+          (claim) =>
+            claim.user === u.id &&
+            !claim.reset &&
+            claim.expires > Date.now(),
+        ),
+    )
+    .map((u) => u.name)
+    .sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
 export async function limit(client: string) {
   const allowed = await transact((s) => {
     const now = Date.now();
@@ -40,7 +56,7 @@ export async function strong(password: string, name: string) {
     s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const p = simple(password);
   check(
-    password.trim().length >= 12 &&
+    password.trim().length >= 8 &&
       password.length <= 256 &&
       !/(senha|password|qwerty|123456|abcdef|laia|admin|^(..?.?.?)\1+$)/i.test(
         p,
@@ -49,7 +65,7 @@ export async function strong(password: string, name: string) {
       !simple(name)
         .split(/\s+/)
         .some((w) => w.length >= 3 && p.includes(w)),
-    "Escolha uma senha menos previsível, sem partes do seu nome.",
+    "Escolha uma senha com pelo menos 8 caracteres, sem partes do seu nome ou sequências previsíveis.",
   );
   const digest = createHash("sha1")
     .update(password)
@@ -96,7 +112,7 @@ const data = z.object({
   name: z.string().trim().min(2).max(180).optional(),
   action: z.enum(["register", "recover", "confirm", "reset"]),
   email: z.string().trim().toLowerCase().email().max(254).optional(),
-  password: z.string().min(12).max(256).optional(),
+  password: z.string().min(8).max(256).optional(),
   repeat: z.string().max(256).optional(),
   code: z.string().length(64).optional(),
 });

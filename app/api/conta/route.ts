@@ -1,4 +1,4 @@
-import { accountRequest, limit } from "@/lib/portal/signup";
+import { accountDirectory, accountRequest, limit } from "@/lib/portal/signup";
 import { freshState } from "@/lib/portal/directory";
 import { Problem } from "@/lib/portal/accounts";
 import { ZodError } from "zod";
@@ -15,6 +15,8 @@ export async function POST(r: Request) {
     await limit(r.headers.get("x-forwarded-for")?.split(",")[0] || "local");
     const input = await r.json();
     await freshState();
+    if (input.action === "directory")
+      return json({ people: await accountDirectory() });
     return json({ message: await accountRequest(input) });
   } catch (e) {
     return json(

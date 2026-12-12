@@ -1,5 +1,5 @@
 "use client";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Required } from "@/components/portal/common";
 import { Input } from "@/components/ui/input";
@@ -50,6 +50,8 @@ function AccountForm({ url }: { url: string }) {
           : "register";
   const code = action ? params.get(action) : null;
   const [password, type] = useState(""),
+    [people, setPeople] = useState<string[]>([]),
+    [directoryLoading, setDirectoryLoading] = useState(action === "register"),
     [show, toggle] = useState(false),
     [busy, lock] = useState(false),
     [error, fail] = useState(""),
@@ -60,6 +62,31 @@ function AccountForm({ url }: { url: string }) {
     Number(new Set(password).size >= 10) +
     Number(/[^a-z0-9]/i.test(password));
   const creating = action === "reset" || action === "register";
+  useEffect(() => {
+    if (action !== "register") return;
+    let active = true;
+    request({ action: "directory" })
+      .then((result) => {
+        if (!active) return;
+        setPeople(result.people);
+        if (!result.people.length)
+          fail("Não há integrantes elegíveis para criar uma conta.");
+      })
+      .catch((e) => {
+        if (active)
+          fail(
+            e instanceof Error
+              ? e.message
+              : "Não foi possível carregar os integrantes.",
+          );
+      })
+      .finally(() => {
+        if (active) setDirectoryLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [action]);
   return (
     <main className="grid min-h-dvh place-items-center bg-grid px-4 py-8">
       <section className="w-full max-w-md rounded-3xl border bg-card p-6 shadow-xl">
@@ -109,13 +136,24 @@ function AccountForm({ url }: { url: string }) {
                   <label>
                     Nome completo
                     <Required />
-                    <Input
+                    <select
                       name="name"
                       required
-                      autoComplete="name"
-                      maxLength={180}
-                      placeholder="Como consta no Notion"
-                    />
+                      disabled={directoryLoading || !people.length}
+                      className="mt-1 block h-11 w-full rounded-lg border bg-background px-2"
+                      defaultValue=""
+                    >
+                      <option value="" disabled>
+                        {directoryLoading
+                          ? "Carregando integrantes…"
+                          : "Selecione seu nome"}
+                      </option>
+                      {people.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
                   </label>
                 </>
               )}
@@ -142,7 +180,9 @@ function AccountForm({ url }: { url: string }) {
                     <Input
                       name="password"
                       required
-                      minLength={12}
+                      minLength={
+                        creating || action === "confirm" ? 8 : undefined
+                      }
                       maxLength={256}
                       autoComplete={
                         creating ? "new-password" : "current-password"
@@ -154,7 +194,7 @@ function AccountForm({ url }: { url: string }) {
                   {creating && (
                     <>
                       <div className="text-sm text-muted-foreground">
-                        Use ao menos 12 caracteres, sem seu nome ou sequências
+                        Use ao menos 8 caracteres, sem seu nome ou sequências
                         previsíveis.
                         <meter
                           className="block w-full"
@@ -164,7 +204,7 @@ function AccountForm({ url }: { url: string }) {
                           aria-label="Força da senha"
                         />
                         <span aria-live="polite">
-                          {password.length < 12 || score < 2
+                          {password.length < 8 || score < 2
                             ? "Fraca"
                             : score < 4
                               ? "Moderada"
