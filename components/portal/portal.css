@@ -1,0 +1,129 @@
+.portal {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  color-scheme: dark;
+}
+.portal h1 {
+  font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.portal h2 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.portal small,
+.portal legend,
+.portal label {
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+}
+.portal input:not([type="checkbox"]),
+.portal textarea,
+.portal select {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  margin-top: 5px;
+  background: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 10px;
+  font-size: 0.875rem;
+}
+.portal input[type="checkbox"] {
+  accent-color: var(--primary);
+}
+.portal button,
+.portal input[type="file"] {
+  cursor: pointer;
+}
+.portal button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.portal .primary,
+.portal .btn {
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 13px;
+  font-weight: 500;
+  font-size: 0.85rem;
+  background: var(--primary);
+  color: white;
+}
+.portal .btn {
+  background: var(--secondary);
+  border: 1px solid var(--border);
+}
+.portal .box {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 16px;
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  text-align: left;
+}
+.portal button.box:hover,
+.portal .btn:hover {
+  border-color: var(--ring);
+}
+.portal .primary:hover {
+  filter: brightness(1.2);
+}
+.portal .bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+.portal .filters {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  align-items: end;
+}
+.portal :is(form, fieldset, label, div, section) {
+  min-width: 0;
+}
+.portal .tag {
+  font-size: 12px;
+  border-radius: 6px;
+  padding: 3px 7px;
+  background: var(--secondary);
+}
+.portal a {
+  color: #c4b5fd;
+}
+.portal details > summary {
+  cursor: pointer;
+  font-weight: 500;
+  padding-block: 6px;
+}
+.portal :focus-visible {
+  outline: 2px solid #a78bfa;
+  outline-offset: 2px;
+}
+.portal .new {
+  border-left: 3px solid #a78bfa;
+}
+@media (max-width: 480px) {
+  .portal .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .portal input:not([type="checkbox"]),
+  .portal select,
+  .portal textarea {
+    font-size: 16px;
+  }
+  .portal .box {
+    padding: 12px;
+  }
+}

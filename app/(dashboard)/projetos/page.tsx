@@ -5,7 +5,7 @@ import { getDashboardData } from "@/lib/services/member-service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Projetos | SimMAP", description: "Projetos da LaIA com status, prioridade, responsáveis e equipe." };
+export const metadata: Metadata = { title: "Projetos | LaIAMAP", description: "Projetos da LaIA com status, prioridade, responsáveis e equipe." };
 
 export default async function ProjectsPage() {
   const data = await getDashboardData();

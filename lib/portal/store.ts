@@ -1,0 +1,141 @@
+import { getResponseStoreConfig } from "../forms/response-store.ts";
+import { getNotionConfig } from "../notion/config.ts";
+import type { State } from "./model.ts";
+import type { DatabaseSync } from "node:sqlite";
+import path from "node:path";
+
+const prefix = () => "laia:portal:v1:" + getNotionConfig().members + ":";
+let db: DatabaseSync | undefined;
+function local() {
+  if (
+    process.env.VERCEL ||
+    process.env.KV_REST_API_URL ||
+    process.env.UPSTASH_REDIS_REST_URL
+  )
+    throw Error("Armazenamento indisponível");
+  if (!db) {
+    const sqlite = process.getBuiltinModule(
+      "node:sqlite",
+    ) as typeof import("node:sqlite");
+    db = new sqlite.DatabaseSync(
+      process.env.LAIA_DB_PATH ||
+        path.join(process.cwd(), "db", "portal.sqlite"),
+    );
+    db.exec(
+      "PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS portal (id TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    );
+  }
+  return db;
+}
+async function redis(args: (string | number)[]) {
+  const config = getResponseStoreConfig()!;
+  const response = await fetch(config.url, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + config.token,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(args),
+    cache: "no-store",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw Error("Redis indisponível");
+  const data = await response.json();
+  if (data.error || !("result" in data)) throw Error("Falha de persistência");
+  return data.result;
+}
+export async function readValue(id: string): Promise<string | null> {
+  const key = prefix() + id;
+  if (getResponseStoreConfig()) return redis(["GET", key]);
+  return (
+    (local().prepare("SELECT value FROM portal WHERE id=?").get(key)
+      ?.value as string) ?? null
+  );
+}
+function initial(): State {
+  return {
+    rev: 0,
+    users: {
+      root: {
+        id: "root",
+        name: "Diretoria Executiva",
+        position: "Administração",
+        teams: ["Exec"],
+        role: "EXECUTIVE",
+        status: "ACTIVE",
+        duty: "",
+        since: "",
+        pending: false,
+      },
+    },
+    teams: [],
+    projects: [],
+    sessions: {},
+    attempts: {},
+    used: [],
+    tasks: [],
+    messages: [],
+    notices: [],
+    meetings: [],
+    audit: [],
+    countExcused: true,
+  };
+}
+export async function readState(): Promise<State> {
+  const value = await readValue("state");
+  return value === null ? initial() : JSON.parse(value);
+}
+type Blobs = Record<string, string>;
+// Commit metadata, receipts and private files together only if the read version is still current.
+async function save(s: State, files: Blobs) {
+  const key = prefix() + "state";
+  const previous = s.rev++;
+  const data = JSON.stringify(s);
+  const pairs = Object.entries(files).flatMap(([k, v]) => [prefix() + k, v]);
+  if (getResponseStoreConfig()) {
+    const script =
+      "local r=redis.call('GET',KEYS[1]); if (r and cjson.decode(r).rev or 0)~=tonumber(ARGV[1]) then return 0 end; redis.call('MSET',KEYS[1],unpack(ARGV,2)); return 1";
+    return (
+      (await redis(["EVAL", script, 1, key, previous, data, ...pairs])) === 1
+    );
+  }
+  const conn = local();
+  conn.exec("BEGIN IMMEDIATE");
+  try {
+    const result =
+      previous === 0
+        ? conn
+            .prepare("INSERT OR IGNORE INTO portal VALUES(?,?)")
+            .run(key, data)
+        : conn
+            .prepare(
+              "UPDATE portal SET value=? WHERE id=? AND json_extract(value,'$.rev')=?",
+            )
+            .run(data, key, previous);
+    if (!result.changes) {
+      conn.exec("ROLLBACK");
+      return false;
+    }
+    for (let i = 0; i < pairs.length; i += 2)
+      conn
+        .prepare("INSERT INTO portal VALUES(?,?)")
+        .run(pairs[i], pairs[i + 1]);
+    conn.exec("COMMIT");
+    return true;
+  } catch (error) {
+    conn.exec("ROLLBACK");
+    throw error;
+  }
+}
+export async function transact<T>(
+  fn: (s: State, files: Blobs) => Promise<T> | T,
+) {
+  for (let i = 0; i < 8; i++) {
+    const s = await readState();
+    const before = JSON.stringify(s);
+    const files: Blobs = {};
+    const result = await fn(s, files);
+    if (before === JSON.stringify(s) || (await save(s, files))) return result;
+  }
+  throw Error("Conflito de gravação");
+}

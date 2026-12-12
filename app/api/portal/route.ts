@@ -1,0 +1,91 @@
+import { getSession } from "@/lib/auth/session";
+import { mutate } from "@/lib/portal/actions";
+import { current, Problem, syncDirectory } from "@/lib/portal/accounts";
+import { projectView, reminders, canOpen } from "@/lib/portal/access";
+import { readValue, transact } from "@/lib/portal/store";
+import { readDatabase } from "@/lib/services/member-service";
+import { ZodError } from "zod";
+
+const json = (data: unknown, status = 200) =>
+  Response.json(data, {
+    status,
+    headers: { "Cache-Control": "private, no-store" },
+  });
+function failure(e: unknown) {
+  if (e instanceof Problem) return json({ error: e.message }, e.status);
+  if (e instanceof ZodError || e instanceof SyntaxError)
+    return json({ error: "Confira os campos, datas e links informados." }, 400);
+  return json({ error: "Serviço indisponível. Tente novamente." }, 503);
+}
+export async function GET(request: Request) {
+  try {
+    const session = await getSession();
+    if (!session) return json({ error: "Entre novamente." }, 401);
+    const query = new URL(request.url).searchParams;
+    const file = query.get("file");
+    if (file) {
+      const doc = canOpen(
+        session.state,
+        current(session.state, session.sid),
+        file,
+      );
+      const bytes = await readValue(doc.id);
+      if (!bytes) throw new Problem("Documento indisponível.", 404);
+      return new Response(new Uint8Array(Buffer.from(bytes, "base64")), {
+        headers: {
+          "Content-Type": "application/pdf",
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "frame-ancestors 'self'",
+          "Content-Disposition":
+            (query.has("download") ? "attachment" : "inline") +
+            "; filename*=UTF-8''" +
+            encodeURIComponent(doc.name),
+        },
+      });
+    }
+    const section = query.get("section") || "contador";
+    const fetchView = (s: typeof session.state) => {
+      const user = current(s, session.sid);
+      const view = projectView(s, user, section);
+      return section === "contador"
+        ? { unread: view.unread, user: user.id }
+        : view;
+    };
+    const count = session.state.notices.length;
+    reminders(session.state, current(session.state, session.sid));
+    if (count === session.state.notices.length)
+      return json(fetchView(session.state));
+    return json(
+      await transact((s) => {
+        reminders(s, current(s, session.sid));
+        return fetchView(s);
+      }),
+    );
+  } catch (e) {
+    return failure(e);
+  }
+}
+export async function POST(request: Request) {
+  try {
+    const session = await getSession();
+    if (!session) return json({ error: "Entre novamente." }, 401);
+    const origin = request.headers.get("origin");
+    if (!origin || new URL(origin).host !== request.headers.get("host"))
+      throw new Problem();
+    if (Number(request.headers.get("content-length") || 0) > 3300000)
+      throw new Problem("O envio excede o limite de 3 MB.", 413);
+    const data = await request.formData();
+    const input = JSON.parse(String(data.get("input")));
+    const files = data
+      .getAll("files")
+      .filter((f): f is File => typeof f !== "string" && !!f.size);
+    if (input?.action === "sync" && session.user.role === "EXECUTIVE") {
+      const db = await readDatabase();
+      return json(await syncDirectory(db.membros, db.projetos, session.sid));
+    }
+    return json(await mutate(session.sid, input, files));
+  } catch (e) {
+    return failure(e);
+  }
+}

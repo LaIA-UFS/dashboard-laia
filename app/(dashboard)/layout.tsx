@@ -1,9 +1,9 @@
 import { cookies } from "next/headers";
 import { AppFrame } from "@/components/app-frame";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireUser } from "@/lib/auth/session";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  await requireAdmin();
+  const { user } = await requireUser();
   const collapsed = (await cookies()).get("laia-sidebar")?.value === "collapsed";
-  return <AppFrame initiallyCollapsed={collapsed}>{children}</AppFrame>;
+  return <AppFrame user={user} initiallyCollapsed={collapsed}>{children}</AppFrame>;
 }

@@ -51,16 +51,6 @@ interface OrganogramNode {
   note: string;
 }
 
-const DIRECTORATE_ORDER = [
-  "CORP",
-  "Adm",
-  "Projetos",
-  "Ensino",
-  "Eventos",
-  "RH",
-  "Marketing",
-];
-
 const CARD_STYLES = [
   "from-[#25103a] via-[#16111f] to-[#09111f]",
   "from-[#12263f] via-[#121220] to-[#17101f]",
@@ -245,14 +235,14 @@ export function OrganogramSection({ members }: OrganogramSectionProps) {
       .sort((a, b) => sortByName(a.member, b.member));
 
     const secretaries = members
-      .filter((member) => member.areasAtuacao.includes("Secr.Geral"))
+      .filter((member) => member.areasAtuacao.includes("Secr.Geral") || normalizeStatus(member.status).startsWith("secret"))
       .map((member) => ({
         member,
         role: "Secretário",
       }))
       .sort((a, b) => sortByName(a.member, b.member));
 
-    const directorates = DIRECTORATE_ORDER.filter((name) => name !== "CORP")
+    const directorates = [...new Set(members.flatMap(m=>m.areasAtuacao))].filter(name=>!["Exec","CORP","Secr.Geral","Não Incluso"].includes(name))
       .map((name) => {
         const assignedMembers = members
           .filter((member) => member.areasAtuacao.includes(name))
@@ -494,7 +484,7 @@ export function OrganogramSection({ members }: OrganogramSectionProps) {
       <Carousel
         setApi={setApi}
         opts={{ loop: false, align: "start" }}
-        className="mx-auto w-full max-w-6xl"
+        className="mx-auto w-full max-w-6xl md:w-[calc(100%-6rem)]"
       >
         <CarouselContent>
           {nodes.map((node, index) => (

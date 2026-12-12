@@ -33,3 +33,5 @@ AGENTS.md
 db/backups/
 db/*.tmp
 *.tsbuildinfo
+
+db/*.sqlite*

@@ -31,7 +31,7 @@ export function Header() {
             </div>
             <div className="flex flex-col">
               <span className="text-2xl font-bold tracking-tight text-foreground">
-                SimMAP
+                LaIAMAP
               </span>
               <span className="text-sm uppercase text-muted-foreground">
                 Liga Acadêmica de Inteligência Artificial

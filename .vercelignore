@@ -6,3 +6,5 @@ node_modules
 db/backups
 notebooks
 *.tsbuildinfo
+
+db/*.sqlite*

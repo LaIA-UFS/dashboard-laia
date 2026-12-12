@@ -10,7 +10,7 @@ import { createResponseStore, getResponseStoreConfig } from "@/lib/forms/respons
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Atualize seu cadastro | LaIA", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export const metadata: Metadata = { title: "Atualize seu cadastro | LaIAMAP", robots: { index: false, follow: false }, referrer: "no-referrer" };
 const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], display: "swap" });
 
 export default async function MemberFormPage({ params }: { params: Promise<{ token: string }> }) {

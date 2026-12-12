@@ -6,8 +6,11 @@ import { unstable_cache } from "next/cache";
 import { getNotionConfig } from "@/lib/notion/config";
 import { fetchNotionRows } from "@/lib/notion/client";
 import { buildNotionDatabase } from "@/lib/notion/transform";
-import { requireAdmin } from "@/lib/auth/session";
-import { createResponseStore, getResponseStoreConfig } from "@/lib/forms/response-store";
+import { requireDashboard } from "@/lib/auth/session";
+import {
+  createResponseStore,
+  getResponseStoreConfig,
+} from "@/lib/forms/response-store";
 import { applyDashboardResponses } from "@/lib/forms/dashboard-overlay";
 import {
   normalizeNameKey,
@@ -39,7 +42,7 @@ export class MemberServiceError extends Error {
   constructor(
     message: string,
     public status = 500,
-    public details?: unknown
+    public details?: unknown,
   ) {
     super(message);
     this.name = "MemberServiceError";
@@ -53,18 +56,22 @@ function isErrorWithCode(error: unknown): error is Error & { code: string } {
   );
 }
 
-async function readDatabase(): Promise<DatabaseFile> {
+export async function readDatabase(): Promise<DatabaseFile> {
   const config = getNotionConfig();
   if (config.token) {
     // Only source data is shared. Authorization stays outside the cache.
-    return unstable_cache(async () => {
-      const rows = await fetchNotionRows(config);
-      return buildNotionDatabase(rows.members, rows.projects, {
-        syncedAt: new Date().toISOString(),
-        membersDataSourceId: config.members,
-        projectsDataSourceId: config.projects,
-      });
-    }, ["laia-notion-v2", config.members, config.projects], { revalidate: 30, tags: ["laia-notion"] })();
+    return unstable_cache(
+      async () => {
+        const rows = await fetchNotionRows(config);
+        return buildNotionDatabase(rows.members, rows.projects, {
+          syncedAt: new Date().toISOString(),
+          membersDataSourceId: config.members,
+          projectsDataSourceId: config.projects,
+        });
+      },
+      ["laia-notion-v2", config.members, config.projects],
+      { revalidate: 30, tags: ["laia-notion"] },
+    )();
   }
   const fileContent = await readFile(DB_PATH, "utf-8");
   const parsed = JSON.parse(fileContent) as Partial<DatabaseFile>;
@@ -73,13 +80,21 @@ async function readDatabase(): Promise<DatabaseFile> {
     throw new MemberServiceError("Formato invalido em db/db.json.");
   }
 
-  if (!parsed.notion || parsed.notion.membersDataSourceId !== config.members || parsed.notion.projectsDataSourceId !== config.projects) {
-    throw new MemberServiceError("Sincronize as bases da LaIA antes de abrir o dashboard. Consulte a configuração do Notion no README.");
+  if (
+    !parsed.notion ||
+    parsed.notion.membersDataSourceId !== config.members ||
+    parsed.notion.projectsDataSourceId !== config.projects
+  ) {
+    throw new MemberServiceError(
+      "Sincronize as bases da LaIA antes de abrir o dashboard. Consulte a configuração do Notion no README.",
+    );
   }
 
   return {
     membros: parsed.membros as RawMember[],
-    projetos: Array.isArray(parsed.projetos) ? (parsed.projetos as RawProject[]) : [],
+    projetos: Array.isArray(parsed.projetos)
+      ? (parsed.projetos as RawProject[])
+      : [],
     analises: parsed.analises as RawDashboardAnalyses | undefined,
     notion: parsed.notion,
   };
@@ -102,7 +117,7 @@ function toServiceError(error: unknown): MemberServiceError {
     return new MemberServiceError(
       "Nao foi possivel acessar o arquivo db/db.json.",
       500,
-      { code: error.code }
+      { code: error.code },
     );
   }
 
@@ -114,26 +129,101 @@ function toServiceError(error: unknown): MemberServiceError {
 }
 
 export const getDashboardData = cache(async (): Promise<DashboardData> => {
-  await requireAdmin();
+  const { user, state } = await requireDashboard();
   try {
     let database = await readDatabase();
-    const storage = getResponseStoreConfig();
-    let formsStatus: "connected" | "unavailable" | "unconfigured" = storage ? "connected" : "unconfigured";
+    const storage = user.role === "EXECUTIVE" ? getResponseStoreConfig() : null;
+    let formsStatus: "connected" | "unavailable" | "unconfigured" = storage
+      ? "connected"
+      : "unconfigured";
     if (storage) {
       try {
         const sourceId = getNotionConfig().members;
-        const ids = database.membros.flatMap(member => member.notionId ? [member.notionId] : []);
+        const ids = database.membros.flatMap((member) =>
+          member.notionId ? [member.notionId] : [],
+        );
         const responses = await unstable_cache(
-          async () => [...await createResponseStore(storage, sourceId).readMany(ids)],
+          async () => [
+            ...(await createResponseStore(storage, sourceId).readMany(ids)),
+          ],
           ["laia-form-responses-v1", sourceId, storage.url, ...ids],
           { revalidate: 30, tags: ["laia-forms"] },
         )();
         database = applyDashboardResponses(database, new Map(responses));
-      } catch { formsStatus = "unavailable"; }
+      } catch {
+        formsStatus = "unavailable";
+      }
     }
+
     const members = database.membros.map(rawMemberToMember);
+    for (const account of Object.values(state.users)) {
+      if (account.local)
+        members.push(
+          rawMemberToMember({
+            "Nome Completo": account.name,
+            Status: account.position,
+            Entrada: account.since,
+            notionId: account.id,
+          } as RawMember),
+        );
+    }
+    for (const m of members) {
+      const u = state.users[m.notionId ?? ""];
+      if (u?.override || u?.local) {
+        m.areasAtuacao = u.teams;
+        m.status = u.position;
+        m.entrada = u.since;
+      }
+    }
+    if (user.role === "DIRECTOR") {
+      const scoped = members.filter((m) =>
+        state.users[m.notionId ?? ""]?.teams.some((team) =>
+          user.teams.includes(team),
+        ),
+      );
+      const names = new Set(scoped.map((m) => m.nome));
+      const safe = scoped.map((m) =>
+        rawMemberToMember({
+          "Nome Completo": m.nome,
+          Status: m.status,
+          "Áreas de atuação": m.areasAtuacao,
+          "Projetos Atuais Em Andamento": m.projetosAtuais,
+          "Projetos Finalizados": m.projetosFinalizados,
+          "Projetos Coordenados": m.projetosCoordenados,
+        } as RawMember),
+      );
+      const projects = database.projetos.map((p) =>
+        rawProjectToProject(
+          {
+            ...p,
+            Time: Array.isArray(p.Time)
+              ? p.Time.filter((n) => names.has(n))
+              : [],
+            Responsável: names.has(p.Responsável ?? "") ? p.Responsável : null,
+            notionUrl: undefined,
+          },
+          (name) => safe.find((m) => m.nome === name)?.slug ?? null,
+        ),
+      );
+      return {
+        members: safe,
+        projects,
+        analyses: rawAnalysesToAnalyses(undefined),
+        source: {
+          mode: getNotionConfig().token ? "live" : "snapshot",
+          syncedAt: database.notion!.syncedAt,
+          revision: createHash("sha256")
+            .update(JSON.stringify([safe, projects]))
+            .digest("hex")
+            .slice(0, 20),
+        },
+      };
+    }
     const membersByNameKey = new Map(
-      members.map((member) => [normalizeNameKey(member.nomeOriginal), member.slug])
+      members.map((member) => [
+        normalizeNameKey(member.nomeOriginal),
+        member.slug,
+      ]),
     );
 
     const resolveMemberSlug = (name: string | null) => {
@@ -149,11 +239,21 @@ export const getDashboardData = cache(async (): Promise<DashboardData> => {
         mode: getNotionConfig().token ? "live" : "snapshot",
         formsStatus,
         syncedAt: database.notion!.syncedAt,
-        revision: createHash("sha256").update(JSON.stringify({ members: database.membros, projects: database.projetos, analyses: database.analises, formsStatus })).digest("hex").slice(0, 20),
+        revision: createHash("sha256")
+          .update(
+            JSON.stringify({
+              members: database.membros,
+              projects: database.projetos,
+              analyses: database.analises,
+              formsStatus,
+            }),
+          )
+          .digest("hex")
+          .slice(0, 20),
       },
       members,
       projects: database.projetos.map((project) =>
-        rawProjectToProject(project, resolveMemberSlug)
+        rawProjectToProject(project, resolveMemberSlug),
       ),
       analyses: rawAnalysesToAnalyses(database.analises),
     };

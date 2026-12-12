@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth/session";
 import type { Metadata } from "next";
 import { getDashboardData } from "@/lib/services/member-service";
 import { createResponseStore, getResponseStoreConfig, type FormStatus } from "@/lib/forms/response-store";
@@ -6,10 +7,12 @@ import { MemberFormInvites } from "@/components/member-form-invites";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Formulários | SimMAP" };
+export const metadata: Metadata = { title: "Formulários | LaIAMAP" };
 
 export default async function FormsPage() {
-  const { members } = await getDashboardData();
+  const { state } = await requireAdmin();
+  const data = await getDashboardData();
+  const members = data.members.filter(member => !state.users[member.notionId ?? ""]?.local);
   const storage = getResponseStoreConfig();
   const ready = Boolean(process.env.NOTION_FORM_TOKEN?.trim() && storage);
   let statuses = new Map<string, FormStatus>();

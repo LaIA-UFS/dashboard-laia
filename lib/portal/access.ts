@@ -1,0 +1,151 @@
+import { randomUUID } from "node:crypto";
+import { identity, check } from "./accounts.ts";
+import {
+  canManage,
+  today,
+  type State,
+  type User,
+  type Task,
+  type View,
+  type Notice,
+} from "./model.ts";
+
+export function visible(user: User, t: Task) {
+  return canManage(user, t) || t.people.includes(user.id);
+}
+export function notify(
+  s: State,
+  user: string,
+  text: string,
+  resource: Partial<Pick<Notice, "task" | "message" | "key">>,
+) {
+  if (
+    resource.key &&
+    s.notices.some((n) => n.key === resource.key && n.user === user)
+  )
+    return;
+  s.notices.unshift({
+    id: randomUUID(),
+    user,
+    text,
+    at: new Date().toISOString(),
+    read: false,
+    ...resource,
+  });
+}
+export function reminders(s: State, user: User) {
+  const now = today();
+  for (const t of s.tasks) {
+    if (!t.due || t.stage === "Concluída" || !t.people.includes(user.id))
+      continue;
+    const days = (Date.parse(t.due) - Date.parse(now)) / 86400000;
+    if (days > 1) continue;
+    const kind = days < 0 ? "Prazo vencido" : "Prazo próximo";
+    notify(s, user.id, kind + " · " + t.title, {
+      task: t.id,
+      key: [t.id, t.due, kind].join("/"),
+    });
+  }
+}
+export function canOpen(s: State, user: User, id: string) {
+  const task = s.tasks.find((t) => t.files.some((f) => f.id === id));
+  const message = s.messages.find((m) => m.files.some((f) => f.id === id));
+  check(
+    (task && visible(user, task)) ||
+      (message &&
+        (user.role === "EXECUTIVE" ||
+          Object.hasOwn(message.recipients, user.id))),
+  );
+  return (task ?? message)!.files.find((f) => f.id === id)!;
+}
+export function projectView(s: State, user: User, section: string): View {
+  const admin = user.role === "EXECUTIVE",
+    member = user.role === "MEMBER";
+  const manage = section === "gestao";
+  check(
+    [
+      "tarefas",
+      "mensagens",
+      "notificacoes",
+      "gestao",
+      "frequencia",
+      "contador",
+    ].includes(section),
+  );
+  check(admin || (!manage && section !== "frequencia"));
+  const tasks = s.tasks.filter((t) => visible(user, t));
+  const ids = new Set(tasks.map((t) => t.id));
+  const notices = s.notices.filter(
+    (n) => n.user === user.id && (!n.task || ids.has(n.task)),
+  );
+  const showTasks = manage || section === "tarefas";
+  const people =
+    section === "contador" ||
+    section === "notificacoes" ||
+    member ||
+    (!admin && !showTasks)
+      ? []
+      : Object.values(s.users)
+          .filter(
+            (u) =>
+              u.id !== "root" &&
+              (admin || u.teams.some((t) => user.teams.includes(t))),
+          )
+          .map((u) =>
+            admin
+              ? identity(u)
+              : {
+                  ...identity(u),
+                  since: "",
+                  duty: "",
+                  pending: false,
+                  teams: u.teams.filter((t) => user.teams.includes(t)),
+                },
+          );
+  const messages =
+    manage || section === "mensagens"
+      ? s.messages
+          .filter((m) => admin || Object.hasOwn(m.recipients, user.id))
+          .map((m) =>
+            admin
+              ? m
+              : { ...m, recipients: { [user.id]: m.recipients[user.id] } },
+          )
+      : [];
+  const names = new Set([
+    user.id,
+    ...people.map((p) => p.id),
+    ...messages.map((m) => m.sender),
+  ]);
+  if (showTasks)
+    for (const t of tasks)
+      for (const id of [...t.people, ...t.history.map((h) => h.actor)])
+        names.add(id);
+  if (admin) names.add("root");
+  return {
+    me: identity(user),
+    people,
+    names: Object.fromEntries([...names].map((id) => [id, s.users[id].name])),
+    teams: admin
+      ? s.teams
+      : member
+        ? [...new Set(tasks.map((t) => t.team).filter(Boolean))]
+        : user.teams,
+    projects: showTasks
+      ? s.projects.filter(
+          (p) => !member || tasks.some((t) => t.project === p.id),
+        )
+      : [],
+    tasks: showTasks
+      ? manage
+        ? tasks
+        : tasks.map((t) => ({ ...t, previousPeople: undefined }))
+      : [],
+    messages,
+    notices: section === "notificacoes" ? notices : [],
+    unread: notices.filter((n) => !n.read).length,
+    meetings: admin && (manage || section === "frequencia") ? s.meetings : [],
+    countExcused: admin && s.countExcused,
+    audit: admin && manage ? s.audit : [],
+  };
+}
