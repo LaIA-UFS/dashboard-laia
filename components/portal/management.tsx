@@ -99,9 +99,11 @@ export function Management({ v, run, target }: Props) {
     [search, find] = useState(""),
     [reason, set] = useState("");
   const person = v.people.find((p) => p.id === open);
+  const [selectedRole, setRole] = useState<string | undefined>();
   const close = () => {
     select("");
     set("");
+    setRole(undefined);
   };
   const change = (op: string, label: string) => {
     if (confirm(label + " · " + person?.name + "?"))
@@ -345,15 +347,18 @@ export function Management({ v, run, target }: Props) {
                 <Field name="duty" label="Função" value={person?.duty} />
                 <Pick
                   name="role"
+                  required
                   label="Perfil de acesso"
                   options={Object.entries(roles).map(([id, name]) => ({
                     id,
                     name,
                   }))}
                   value={person?.role || "MEMBER"}
+                  onChange={setRole}
                 />
                 <Multi
                   name="teams"
+                  required={(selectedRole ?? person?.role) === "DIRECTOR"}
                   label="Diretorias"
                   options={v.teams}
                   values={person?.teams}
@@ -486,6 +491,7 @@ export function Frequency({ v, run }: Props) {
               }
             >
               <Pick
+                required
                 label="Frequência"
                 name="status"
                 options={[...attendance]}
@@ -530,6 +536,7 @@ export function Frequency({ v, run }: Props) {
               <Field name="time" label="Horário" type="time" required />
             </div>
             <Pick
+              required
               label="Participação"
               name="kind"
               options={["Geral", "Diretoria", "Seleção"]}
@@ -537,10 +544,11 @@ export function Frequency({ v, run }: Props) {
               onChange={choose}
             />
             {kind === "Diretoria" && (
-              <Pick label="Diretoria" name="team" options={v.teams} />
+              <Pick required label="Diretoria" name="team" options={v.teams} />
             )}
             {kind === "Seleção" && (
               <Multi
+                required
                 name="people"
                 label="Participantes"
                 options={v.people.filter((p) => p.status === "ACTIVE")}

@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { Mail, Paperclip, Bell } from "lucide-react";
 import {
   Pages,
+  Required,
   type Props,
   Field,
   Form,
@@ -194,6 +195,10 @@ export function Inbox({ v, run, target }: Props) {
           >
             <Field label="Assunto" name="subject" required />
             <Field name="body" label="Mensagem" type="area" required />
+            <p className="text-sm">
+              Destinatários
+              <Required /> · selecione pessoas, diretorias ou comunicado geral.
+            </p>
             <label>
               <input type="checkbox" name="all" /> Comunicado geral para todos
               os integrantes ativos

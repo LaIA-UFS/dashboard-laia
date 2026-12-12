@@ -1,4 +1,5 @@
 "use client";
+import { MobileChart } from "@/components/mobile-chart";
 
 import { useMemo } from "react";
 import {
@@ -6,7 +7,6 @@ import {
   Bar,
   XAxis,
   YAxis,
-
   Cell,
   PieChart,
   Pie,
@@ -42,7 +42,11 @@ const COLORS = [
   "#2e1b99",
 ];
 
-function metricValue(metrics: Map<string, number>, label: string, fallback = 0) {
+function metricValue(
+  metrics: Map<string, number>,
+  label: string,
+  fallback = 0,
+) {
   return metrics.get(label) ?? fallback;
 }
 
@@ -67,7 +71,9 @@ function DonutLegendList({
               className="h-2.5 w-2.5 shrink-0 rounded-full"
               style={{ backgroundColor: COLORS[index % COLORS.length] }}
             />
-            <span className="truncate text-sm text-foreground">{item.label}</span>
+            <span className="truncate text-sm text-foreground">
+              {item.label}
+            </span>
           </div>
           <span className="shrink-0 text-sm font-medium text-primary">
             {item.value}
@@ -82,7 +88,7 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
   const isMobile = useIsMobile();
   const summaryMetrics = useMemo(
     () => new Map(analyses.summary.map((item) => [item.metric, item.value])),
-    [analyses.summary]
+    [analyses.summary],
   );
 
   const overviewCards = [
@@ -116,7 +122,7 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
 
   return (
     <div className="space-y-4">
-      <div className="w-full flex items-center gap-2">
+      <div className="flex w-full flex-wrap items-center gap-2">
         <div className="h-1 w-1 rounded-full bg-primary" />
         <h2 className="text-lg font-semibold text-foreground sm:text-lg">
           Estatísticas Gerais
@@ -128,29 +134,32 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
         </div>
       </div>
       <div className="w-full flex justify-center items-center">
-        <div className="grid w-full gap-3 sm:grid-cols-3">
+        <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3">
           {overviewCards.map((card) => {
             const Icon = card.icon;
 
             return (
               <Card
                 key={card.label}
-                className="border-primary/20 bg-card/50"
+                className="border-primary/20 bg-card/50 last:col-span-2 sm:last:col-span-1"
               >
                 <CardContent className="p-3">
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <p className="text-sm text-muted-foreground">{card.label}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {card.label}
+                      </p>
                       <p className="mt-1 text-2xl font-semibold text-foreground">
-                        {typeof card.value === "number" && card.label.includes("Média")
+                        {typeof card.value === "number" &&
+                        card.label.includes("Média")
                           ? card.value.toFixed(2)
                           : card.value}
                       </p>
-                      <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                      <p className="mt-2 hidden text-sm leading-6 text-muted-foreground sm:block">
                         {card.description}
                       </p>
                     </div>
-                    <div className="rounded-xl border border-primary/20 bg-primary/10 p-3">
+                    <div className="hidden rounded-xl border border-primary/20 bg-primary/10 p-3 sm:block">
                       <Icon className="h-5 w-5 text-primary" />
                     </div>
                   </div>
@@ -170,10 +179,15 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ChartContainer
-              config={{ value: { label: "Citações", color: "#425bff" } }}
-              className="h-[270px] w-full sm:h-[290px]"
+            <MobileChart
+              data={techData}
+              label={(row) => row.label}
+              value={(row) => row.value}
             >
+              <ChartContainer
+                config={{ value: { label: "Citações", color: "#425bff" } }}
+                className="h-[270px] w-full sm:h-[290px]"
+              >
                 <BarChart
                   data={techData}
                   layout="vertical"
@@ -184,7 +198,11 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                     bottom: 5,
                   }}
                 >
-                  <XAxis type="number" stroke="#94a3b8" fontSize={isMobile ? 10 : 12} />
+                  <XAxis
+                    type="number"
+                    stroke="#94a3b8"
+                    fontSize={isMobile ? 10 : 12}
+                  />
                   <YAxis
                     dataKey="label"
                     type="category"
@@ -203,21 +221,26 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                       borderRadius: "8px",
                       color: "#fff",
                     }}
-                    formatter={(value: number) => [`${value} citações`, "Tecnologia"]}
+                    formatter={(value: number) => [
+                      `${value} citações`,
+                      "Tecnologia",
+                    ]}
                   />
                   <Bar
                     dataKey="value"
                     radius={[0, 4, 4, 0]}
                     isAnimationActive={false}
-
                   >
                     {techData.map((_, index) => (
-                      <Cell key={`tech-${index}`} fill={COLORS[index % COLORS.length]} />
+                      <Cell
+                        key={`tech-${index}`}
+                        fill={COLORS[index % COLORS.length]}
+                      />
                     ))}
                   </Bar>
                 </BarChart>
-
-            </ChartContainer>
+              </ChartContainer>
+            </MobileChart>
           </CardContent>
         </Card>
 
@@ -229,10 +252,15 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ChartContainer
-              config={{ value: { label: "Membros", color: "#425bff" } }}
-              className="h-[170px] w-full sm:h-[190px]"
+            <MobileChart
+              data={courseData}
+              label={(row) => row.label}
+              value={(row) => row.value}
             >
+              <ChartContainer
+                config={{ value: { label: "Membros", color: "#425bff" } }}
+                className="h-[170px] w-full sm:h-[190px]"
+              >
                 <PieChart>
                   <Pie
                     data={courseData}
@@ -244,10 +272,12 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                     dataKey="value"
                     nameKey="label"
                     isAnimationActive={false}
-
                   >
                     {courseData.map((_, index) => (
-                      <Cell key={`course-${index}`} fill={COLORS[index % COLORS.length]} />
+                      <Cell
+                        key={`course-${index}`}
+                        fill={COLORS[index % COLORS.length]}
+                      />
                     ))}
                   </Pie>
                   <Tooltip
@@ -257,12 +287,17 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                       borderRadius: "8px",
                       color: "#fff",
                     }}
-                    formatter={(value: number, name: string) => [`${value} membros`, name]}
+                    formatter={(value: number, name: string) => [
+                      `${value} membros`,
+                      name,
+                    ]}
                   />
                 </PieChart>
-
-            </ChartContainer>
-            <DonutLegendList data={courseData} />
+              </ChartContainer>
+            </MobileChart>
+            <div className="hidden md:block">
+              <DonutLegendList data={courseData} />
+            </div>
           </CardContent>
         </Card>
 
@@ -274,10 +309,15 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ChartContainer
-              config={{ value: { label: "Citações", color: "#425bff" } }}
-              className="h-[220px] w-full sm:h-[240px]"
+            <MobileChart
+              data={careerData}
+              label={(row) => row.label}
+              value={(row) => row.value}
             >
+              <ChartContainer
+                config={{ value: { label: "Citações", color: "#425bff" } }}
+                className="h-[220px] w-full sm:h-[240px]"
+              >
                 <BarChart
                   data={careerData}
                   layout="vertical"
@@ -288,7 +328,11 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                     bottom: 5,
                   }}
                 >
-                  <XAxis type="number" stroke="#94a3b8" fontSize={isMobile ? 10 : 12} />
+                  <XAxis
+                    type="number"
+                    stroke="#94a3b8"
+                    fontSize={isMobile ? 10 : 12}
+                  />
                   <YAxis
                     dataKey="label"
                     type="category"
@@ -307,21 +351,26 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                       borderRadius: "8px",
                       color: "#fff",
                     }}
-                    formatter={(value: number) => [`${value} citações`, "Carreira"]}
+                    formatter={(value: number) => [
+                      `${value} citações`,
+                      "Carreira",
+                    ]}
                   />
                   <Bar
                     dataKey="value"
                     radius={[0, 4, 4, 0]}
                     isAnimationActive={false}
-
                   >
                     {careerData.map((_, index) => (
-                      <Cell key={`career-${index}`} fill={COLORS[index % COLORS.length]} />
+                      <Cell
+                        key={`career-${index}`}
+                        fill={COLORS[index % COLORS.length]}
+                      />
                     ))}
                   </Bar>
                 </BarChart>
-
-            </ChartContainer>
+              </ChartContainer>
+            </MobileChart>
           </CardContent>
         </Card>
 
@@ -333,10 +382,15 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ChartContainer
-              config={{ value: { label: "Membros", color: "#425bff" } }}
-              className="h-[170px] w-full sm:h-[190px]"
+            <MobileChart
+              data={availabilityData}
+              label={(row) => row.label}
+              value={(row) => row.value}
             >
+              <ChartContainer
+                config={{ value: { label: "Membros", color: "#425bff" } }}
+                className="h-[170px] w-full sm:h-[190px]"
+              >
                 <PieChart>
                   <Pie
                     data={availabilityData}
@@ -348,10 +402,12 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                     dataKey="value"
                     nameKey="label"
                     isAnimationActive={false}
-
                   >
                     {availabilityData.map((_, index) => (
-                      <Cell key={`availability-${index}`} fill={COLORS[index % COLORS.length]} />
+                      <Cell
+                        key={`availability-${index}`}
+                        fill={COLORS[index % COLORS.length]}
+                      />
                     ))}
                   </Pie>
                   <Tooltip
@@ -361,12 +417,17 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                       borderRadius: "8px",
                       color: "#fff",
                     }}
-                    formatter={(value: number, name: string) => [`${value} membros`, name]}
+                    formatter={(value: number, name: string) => [
+                      `${value} membros`,
+                      name,
+                    ]}
                   />
                 </PieChart>
-
-            </ChartContainer>
-            <DonutLegendList data={availabilityData} />
+              </ChartContainer>
+            </MobileChart>
+            <div className="hidden md:block">
+              <DonutLegendList data={availabilityData} />
+            </div>
           </CardContent>
         </Card>
 
@@ -378,10 +439,15 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ChartContainer
-              config={{ value: { label: "Membros", color: "#425bff" } }}
-              className="h-[220px] w-full sm:h-[240px]"
+            <MobileChart
+              data={maturityData}
+              label={(row) => row.label}
+              value={(row) => row.value}
             >
+              <ChartContainer
+                config={{ value: { label: "Membros", color: "#425bff" } }}
+                className="h-[220px] w-full sm:h-[240px]"
+              >
                 <BarChart
                   data={maturityData}
                   layout="vertical"
@@ -392,7 +458,11 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                     bottom: 5,
                   }}
                 >
-                  <XAxis type="number" stroke="#94a3b8" fontSize={isMobile ? 10 : 12} />
+                  <XAxis
+                    type="number"
+                    stroke="#94a3b8"
+                    fontSize={isMobile ? 10 : 12}
+                  />
                   <YAxis
                     dataKey="label"
                     type="category"
@@ -411,21 +481,26 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                       borderRadius: "8px",
                       color: "#fff",
                     }}
-                    formatter={(value: number) => [`${value} membros`, "Maturidade"]}
+                    formatter={(value: number) => [
+                      `${value} membros`,
+                      "Maturidade",
+                    ]}
                   />
                   <Bar
                     dataKey="value"
                     radius={[0, 4, 4, 0]}
                     isAnimationActive={false}
-
                   >
                     {maturityData.map((_, index) => (
-                      <Cell key={`maturity-${index}`} fill={COLORS[index % COLORS.length]} />
+                      <Cell
+                        key={`maturity-${index}`}
+                        fill={COLORS[index % COLORS.length]}
+                      />
                     ))}
                   </Bar>
                 </BarChart>
-
-            </ChartContainer>
+              </ChartContainer>
+            </MobileChart>
           </CardContent>
         </Card>
 
@@ -437,10 +512,15 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ChartContainer
-              config={{ value: { label: "Citações", color: "#425bff" } }}
-              className="h-[220px] w-full sm:h-[240px]"
+            <MobileChart
+              data={attributeData}
+              label={(row) => row.label}
+              value={(row) => row.value}
             >
+              <ChartContainer
+                config={{ value: { label: "Citações", color: "#425bff" } }}
+                className="h-[220px] w-full sm:h-[240px]"
+              >
                 <BarChart
                   data={attributeData}
                   layout="vertical"
@@ -451,7 +531,11 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                     bottom: 5,
                   }}
                 >
-                  <XAxis type="number" stroke="#94a3b8" fontSize={isMobile ? 10 : 12} />
+                  <XAxis
+                    type="number"
+                    stroke="#94a3b8"
+                    fontSize={isMobile ? 10 : 12}
+                  />
                   <YAxis
                     dataKey="label"
                     type="category"
@@ -470,21 +554,26 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                       borderRadius: "8px",
                       color: "#fff",
                     }}
-                    formatter={(value: number) => [`${value} citações`, "Atributo"]}
+                    formatter={(value: number) => [
+                      `${value} citações`,
+                      "Atributo",
+                    ]}
                   />
                   <Bar
                     dataKey="value"
                     radius={[0, 4, 4, 0]}
                     isAnimationActive={false}
-
                   >
                     {attributeData.map((_, index) => (
-                      <Cell key={`attribute-${index}`} fill={COLORS[index % COLORS.length]} />
+                      <Cell
+                        key={`attribute-${index}`}
+                        fill={COLORS[index % COLORS.length]}
+                      />
                     ))}
                   </Bar>
                 </BarChart>
-
-            </ChartContainer>
+              </ChartContainer>
+            </MobileChart>
           </CardContent>
         </Card>
 
@@ -496,10 +585,17 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ChartContainer
-              config={{ notaMedia: { label: "Nota média", color: "#425bff" } }}
-              className="h-[270px] w-full sm:h-[290px]"
+            <MobileChart
+              data={technicalScoreData}
+              label={(row) => row.maturidade}
+              value={(row) => row.notaMedia}
             >
+              <ChartContainer
+                config={{
+                  notaMedia: { label: "Nota média", color: "#425bff" },
+                }}
+                className="h-[270px] w-full sm:h-[290px]"
+              >
                 <BarChart
                   data={technicalScoreData}
                   layout="vertical"
@@ -510,7 +606,11 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                     bottom: 5,
                   }}
                 >
-                  <XAxis type="number" stroke="#94a3b8" fontSize={isMobile ? 10 : 12} />
+                  <XAxis
+                    type="number"
+                    stroke="#94a3b8"
+                    fontSize={isMobile ? 10 : 12}
+                  />
                   <YAxis
                     dataKey="maturidade"
                     type="category"
@@ -532,7 +632,7 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                     formatter={(
                       value: number,
                       _: string,
-                      item: { payload?: { respondentes?: number } }
+                      item: { payload?: { respondentes?: number } },
                     ) => [
                       `${value.toFixed(2)} pontos`,
                       `${item.payload?.respondentes ?? 0} respondentes`,
@@ -542,15 +642,17 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                     dataKey="notaMedia"
                     radius={[0, 4, 4, 0]}
                     isAnimationActive={false}
-
                   >
                     {technicalScoreData.map((_, index) => (
-                      <Cell key={`score-${index}`} fill={COLORS[index % COLORS.length]} />
+                      <Cell
+                        key={`score-${index}`}
+                        fill={COLORS[index % COLORS.length]}
+                      />
                     ))}
                   </Bar>
                 </BarChart>
-
-            </ChartContainer>
+              </ChartContainer>
+            </MobileChart>
           </CardContent>
         </Card>
       </div>

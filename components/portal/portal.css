@@ -116,7 +116,7 @@
 }
 @media (max-width: 480px) {
   .portal .filters {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
   }
   .portal input:not([type="checkbox"]),
   .portal select,
@@ -126,4 +126,12 @@
   .portal .box {
     padding: 12px;
   }
+}
+
+@media(max-width:480px){
+ .portal .bar{align-items:flex-start}
+ .portal .primary,.portal .btn{min-height:44px}
+ .portal .filters button{width:100%}
+ .portal[data-slot="dialog-content"]{padding:16px}
+ .portal .box{gap:12px}
 }

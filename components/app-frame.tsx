@@ -291,7 +291,7 @@ export function AppFrame({
             </div>
           </div>
           <div className="flex min-w-0 items-center gap-2">
-            <div className="min-w-0 text-right text-xs">
+            <div className="hidden min-w-0 text-right text-xs sm:block">
               <p className="truncate font-medium">{user.name}</p>
               <p className="truncate text-muted-foreground">
                 {user.position} · {user.teams.join(", ") || "Sem diretoria"} ·{" "}

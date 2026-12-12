@@ -1,15 +1,8 @@
 "use client";
+import { MobileChart } from "@/components/mobile-chart";
 
 import { useMemo, useState } from "react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-
-  Cell,
-  Tooltip,
-} from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Cell, Tooltip } from "recharts";
 import {
   AlertCircle,
   Clock3,
@@ -26,7 +19,13 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer } from "@/components/ui/chart";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { DashboardAnalyses, Member, Project } from "@/lib/types";
 
@@ -114,23 +113,28 @@ export function ProjectsSection({
 
   const membersBySlug = useMemo(
     () => new Map(members.map((member) => [member.slug, member])),
-    [members]
+    [members],
   );
 
   const activeProjects = useMemo(
-    () => projects.filter((project) => project.isActive).sort((a, b) => b.teamSize - a.teamSize),
-    [projects]
+    () =>
+      projects
+        .filter((project) => project.isActive)
+        .sort((a, b) => b.teamSize - a.teamSize),
+    [projects],
   );
 
   const projectStats = useMemo(
     () =>
       activeProjects.map((project) => ({
         label:
-          project.nome.length > 28 ? `${project.nome.slice(0, 28)}...` : project.nome,
+          project.nome.length > 28
+            ? `${project.nome.slice(0, 28)}...`
+            : project.nome,
         fullName: project.nome,
         value: project.teamSize,
       })),
-    [activeProjects]
+    [activeProjects],
   );
 
   const statusSummary = useMemo(() => {
@@ -191,7 +195,8 @@ export function ProjectsSection({
         }
 
         const availabilityDiff =
-          availabilityWeight(b.disponibilidade) - availabilityWeight(a.disponibilidade);
+          availabilityWeight(b.disponibilidade) -
+          availabilityWeight(a.disponibilidade);
         if (availabilityDiff !== 0) {
           return availabilityDiff;
         }
@@ -213,21 +218,23 @@ export function ProjectsSection({
         </h2>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Card className="border-primary/20 bg-gradient-to-br from-primary/10 to-transparent">
-          <CardContent className="flex items-center gap-4 p-4">
+          <CardContent className="flex flex-col items-start gap-2 p-4 sm:flex-row sm:items-center sm:gap-4">
             <div className="rounded-lg bg-primary/20 p-3">
               <Folder className="h-6 w-6 text-primary" />
             </div>
             <div>
-              <p className="text-lg font-bold text-foreground">{projects.length}</p>
+              <p className="text-lg font-bold text-foreground">
+                {projects.length}
+              </p>
               <p className="text-sm text-muted-foreground">Projetos mapeados</p>
             </div>
           </CardContent>
         </Card>
 
         <Card className="border-primary/20 bg-gradient-to-br from-green-500/10 to-transparent">
-          <CardContent className="flex items-center gap-4 p-4">
+          <CardContent className="flex flex-col items-start gap-2 p-4 sm:flex-row sm:items-center sm:gap-4">
             <div className="rounded-lg bg-green-500/20 p-3">
               <FolderKanban className="h-6 w-6 text-green-400" />
             </div>
@@ -241,13 +248,16 @@ export function ProjectsSection({
         </Card>
 
         <Card className="border-primary/20 bg-gradient-to-br from-cyan-500/10 to-transparent">
-          <CardContent className="flex items-center gap-4 p-4">
+          <CardContent className="flex flex-col items-start gap-2 p-4 sm:flex-row sm:items-center sm:gap-4">
             <div className="rounded-lg bg-cyan-500/20 p-3">
               <Users className="h-6 w-6 text-cyan-300" />
             </div>
             <div>
               <p className="text-lg font-bold text-foreground">
-                {members.filter((member) => member.projetosAtuais.length > 0).length}
+                {
+                  members.filter((member) => member.projetosAtuais.length > 0)
+                    .length
+                }
               </p>
               <p className="text-sm text-muted-foreground">Membros alocados</p>
             </div>
@@ -255,13 +265,17 @@ export function ProjectsSection({
         </Card>
 
         <Card className="border-primary/20 bg-gradient-to-br from-orange-500/10 to-transparent">
-          <CardContent className="flex items-center gap-4 p-4">
+          <CardContent className="flex flex-col items-start gap-2 p-4 sm:flex-row sm:items-center sm:gap-4">
             <div className="rounded-lg bg-orange-500/20 p-3">
               <AlertCircle className="h-6 w-6 text-orange-400" />
             </div>
             <div>
-              <p className="text-lg font-bold text-foreground">{stalledProjectsCount}</p>
-              <p className="text-sm text-muted-foreground">Suspensos ou não iniciados</p>
+              <p className="text-lg font-bold text-foreground">
+                {stalledProjectsCount}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Suspensos ou não iniciados
+              </p>
             </div>
           </CardContent>
         </Card>
@@ -276,10 +290,15 @@ export function ProjectsSection({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ChartContainer
-              config={{ value: { label: "Integrantes", color: "#425bff" } }}
-              className="h-[270px] w-full sm:h-[290px]"
+            <MobileChart
+              data={projectStats}
+              label={(row) => row.fullName}
+              value={(row) => row.value}
             >
+              <ChartContainer
+                config={{ value: { label: "Integrantes", color: "#425bff" } }}
+                className="h-[270px] w-full sm:h-[290px]"
+              >
                 <BarChart
                   data={projectStats}
                   layout="vertical"
@@ -290,7 +309,11 @@ export function ProjectsSection({
                     bottom: 5,
                   }}
                 >
-                  <XAxis type="number" stroke="#94a3b8" fontSize={isMobile ? 10 : 12} />
+                  <XAxis
+                    type="number"
+                    stroke="#94a3b8"
+                    fontSize={isMobile ? 10 : 12}
+                  />
                   <YAxis
                     dataKey="label"
                     type="category"
@@ -308,7 +331,11 @@ export function ProjectsSection({
                       borderRadius: "8px",
                       color: "#fff",
                     }}
-                    formatter={(value: number, _: string, item: { payload?: { fullName?: string } }) => [
+                    formatter={(
+                      value: number,
+                      _: string,
+                      item: { payload?: { fullName?: string } },
+                    ) => [
                       `${value} integrantes`,
                       item.payload?.fullName ?? "Projeto",
                     ]}
@@ -317,22 +344,26 @@ export function ProjectsSection({
                     dataKey="value"
                     radius={[0, 4, 4, 0]}
                     isAnimationActive={false}
-
                   >
                     {projectStats.map((_, index) => (
-                      <Cell key={`project-${index}`} fill={COLORS[index % COLORS.length]} />
+                      <Cell
+                        key={`project-${index}`}
+                        fill={COLORS[index % COLORS.length]}
+                      />
                     ))}
                   </Bar>
                 </BarChart>
-
-            </ChartContainer>
+              </ChartContainer>
+            </MobileChart>
 
             <div className="mt-6 space-y-4">
               {activeProjects.map((project) => {
                 const responsavel =
                   (project.responsavelSlug
                     ? membersBySlug.get(project.responsavelSlug)?.nome
-                    : null) ?? project.responsavel ?? "Sem responsável";
+                    : null) ??
+                  project.responsavel ??
+                  "Sem responsável";
 
                 return (
                   <div
@@ -341,14 +372,22 @@ export function ProjectsSection({
                   >
                     <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <h4 className="font-medium text-foreground">{project.nome}</h4>
+                        <h4 className="font-medium text-foreground">
+                          {project.nome}
+                        </h4>
                         <p className="mt-1 text-sm text-muted-foreground">
                           Responsável: {responsavel}
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <Badge variant="secondary" className="bg-primary/20 text-primary">
-                          {project.teamSize} {project.teamSize === 1 ? "integrante" : "integrantes"}
+                        <Badge
+                          variant="secondary"
+                          className="bg-primary/20 text-primary"
+                        >
+                          {project.teamSize}{" "}
+                          {project.teamSize === 1
+                            ? "integrante"
+                            : "integrantes"}
                         </Badge>
                         {project.prioridade ? (
                           <Badge
@@ -361,8 +400,13 @@ export function ProjectsSection({
                       </div>
                     </div>
                     <div className="mb-3 flex flex-wrap gap-2 text-sm text-muted-foreground">
-                      <span>Início: {project.dataInicio ?? "Não informado"}</span>
-                      <span>Encerramento: {project.dataEncerramento ?? "Não informado"}</span>
+                      <span>
+                        Início: {project.dataInicio ?? "Não informado"}
+                      </span>
+                      <span>
+                        Encerramento:{" "}
+                        {project.dataEncerramento ?? "Não informado"}
+                      </span>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {project.time.map((memberName, index) => (
@@ -371,8 +415,8 @@ export function ProjectsSection({
                           className="flex items-center gap-2 rounded-full bg-background/50 px-3 py-1 text-sm"
                         >
                           <span className="text-foreground">
-                            {membersBySlug.get(project.timeSlugs[index] ?? "")?.nome ??
-                              memberName}
+                            {membersBySlug.get(project.timeSlugs[index] ?? "")
+                              ?.nome ?? memberName}
                           </span>
                         </div>
                       ))}
@@ -393,10 +437,17 @@ export function ProjectsSection({
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <ChartContainer
-                config={{ value: { label: "Interessados", color: "#425bff" } }}
-                className="h-[270px] w-full sm:h-[290px]"
+              <MobileChart
+                data={futureProjectsStats}
+                label={(row) => row.label}
+                value={(row) => row.value}
               >
+                <ChartContainer
+                  config={{
+                    value: { label: "Interessados", color: "#425bff" },
+                  }}
+                  className="h-[270px] w-full sm:h-[290px]"
+                >
                   <BarChart
                     data={futureProjectsStats}
                     layout="vertical"
@@ -407,7 +458,11 @@ export function ProjectsSection({
                       bottom: 5,
                     }}
                   >
-                    <XAxis type="number" stroke="#94a3b8" fontSize={isMobile ? 10 : 12} />
+                    <XAxis
+                      type="number"
+                      stroke="#94a3b8"
+                      fontSize={isMobile ? 10 : 12}
+                    />
                     <YAxis
                       dataKey="label"
                       type="category"
@@ -425,21 +480,26 @@ export function ProjectsSection({
                         borderRadius: "8px",
                         color: "#fff",
                       }}
-                      formatter={(value: number) => [`${value} interessados`, "Projeto"]}
+                      formatter={(value: number) => [
+                        `${value} interessados`,
+                        "Projeto",
+                      ]}
                     />
                     <Bar
                       dataKey="value"
                       radius={[0, 4, 4, 0]}
                       isAnimationActive={false}
-
                     >
                       {futureProjectsStats.map((_, index) => (
-                        <Cell key={`interest-${index}`} fill={COLORS[index % COLORS.length]} />
+                        <Cell
+                          key={`interest-${index}`}
+                          fill={COLORS[index % COLORS.length]}
+                        />
                       ))}
                     </Bar>
                   </BarChart>
-
-              </ChartContainer>
+                </ChartContainer>
+              </MobileChart>
             </CardContent>
           </Card>
 
@@ -458,7 +518,10 @@ export function ProjectsSection({
                     className="flex items-center justify-between rounded-xl border border-border/40 bg-secondary/20 px-4 py-3"
                   >
                     <span className="text-sm text-foreground">{priority}</span>
-                    <Badge variant="secondary" className="bg-primary/20 text-primary">
+                    <Badge
+                      variant="secondary"
+                      className="bg-primary/20 text-primary"
+                    >
                       {count}
                     </Badge>
                   </div>
@@ -499,7 +562,9 @@ export function ProjectsSection({
             return (
               <div key={`priority-${priorityLevel}`}>
                 <div className="mb-4 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-                  <Badge className={`border px-3 py-1 text-sm font-bold ${colors.badge}`}>
+                  <Badge
+                    className={`border px-3 py-1 text-sm font-bold ${colors.badge}`}
+                  >
                     Prioridade {priorityLevel}
                   </Badge>
                   <span className="text-base font-medium text-muted-foreground">
@@ -544,7 +609,8 @@ export function ProjectsSection({
                       </div>
 
                       <p className="mb-3 text-sm text-muted-foreground">
-                        Disponibilidade: {member.disponibilidade ?? "Não informada"}
+                        Disponibilidade:{" "}
+                        {member.disponibilidade ?? "Não informada"}
                       </p>
 
                       <div className="mb-4 flex flex-wrap gap-2">
@@ -586,7 +652,10 @@ export function ProjectsSection({
         </CardContent>
       </Card>
 
-      <Dialog open={!!selectedMember} onOpenChange={(open) => !open && setSelectedMember(null)}>
+      <Dialog
+        open={!!selectedMember}
+        onOpenChange={(open) => !open && setSelectedMember(null)}
+      >
         <DialogContent className="max-w-4xl border-primary/20 bg-background/95-md">
           {selectedMember && (
             <>
@@ -601,7 +670,10 @@ export function ProjectsSection({
                     </DialogDescription>
                   </div>
                   {!selectedMember.respondeuForms ? (
-                    <Badge variant="outline" className="border-amber-400/20 bg-amber-400/10 text-amber-200">
+                    <Badge
+                      variant="outline"
+                      className="border-amber-400/20 bg-amber-400/10 text-amber-200"
+                    >
                       Sem Forms
                     </Badge>
                   ) : null}
@@ -610,14 +682,24 @@ export function ProjectsSection({
 
               <div className="grid gap-4 py-4 max-h-[70vh] overflow-y-auto pr-2">
                 <div className="flex flex-wrap items-center gap-3">
-                  <Badge variant="outline" className={`px-3 py-1 text-sm ${getMaturidadeBadgeClass(selectedMember.maturidade)}`}>
+                  <Badge
+                    variant="outline"
+                    className={`px-3 py-1 text-sm ${getMaturidadeBadgeClass(selectedMember.maturidade)}`}
+                  >
                     {getMaturidadeLabel(selectedMember.maturidade)}
                   </Badge>
-                  <Badge variant="outline" className="border-white/10 bg-black/10 px-3 py-1 text-sm text-white/80">
-                    Nota Técnica: {formatTechnicalScore(selectedMember.notaTecnica)}
+                  <Badge
+                    variant="outline"
+                    className="border-white/10 bg-black/10 px-3 py-1 text-sm text-white/80"
+                  >
+                    Nota Técnica:{" "}
+                    {formatTechnicalScore(selectedMember.notaTecnica)}
                   </Badge>
                   {selectedMember.status && (
-                    <Badge variant="secondary" className="px-3 py-1 text-sm border-border bg-secondary/50">
+                    <Badge
+                      variant="secondary"
+                      className="px-3 py-1 text-sm border-border bg-secondary/50"
+                    >
                       {selectedMember.status}
                     </Badge>
                   )}
@@ -631,12 +713,22 @@ export function ProjectsSection({
                     </h4>
                     <div className="space-y-2 text-sm">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-muted-foreground shrink-0">Curso:</span>
-                        <span className="font-medium text-foreground text-right truncate">{selectedMember.curso || "Não informado"}</span>
+                        <span className="text-muted-foreground shrink-0">
+                          Curso:
+                        </span>
+                        <span className="font-medium text-foreground text-right truncate">
+                          {selectedMember.curso || "Não informado"}
+                        </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-muted-foreground shrink-0">Período:</span>
-                        <span className="font-medium text-foreground text-right">{selectedMember.periodo ? `${selectedMember.periodo}º` : "Não informado"}</span>
+                        <span className="text-muted-foreground shrink-0">
+                          Período:
+                        </span>
+                        <span className="font-medium text-foreground text-right">
+                          {selectedMember.periodo
+                            ? `${selectedMember.periodo}º`
+                            : "Não informado"}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -648,12 +740,20 @@ export function ProjectsSection({
                     </h4>
                     <div className="space-y-2 text-sm">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-muted-foreground shrink-0">Entrada:</span>
-                        <span className="font-medium text-foreground text-right">{selectedMember.entrada || "Não informada"}</span>
+                        <span className="text-muted-foreground shrink-0">
+                          Entrada:
+                        </span>
+                        <span className="font-medium text-foreground text-right">
+                          {selectedMember.entrada || "Não informada"}
+                        </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-muted-foreground shrink-0">Tempo de Liga:</span>
-                        <span className="font-medium text-foreground text-right">{selectedMember.tempoLiga || "Não informado"}</span>
+                        <span className="text-muted-foreground shrink-0">
+                          Tempo de Liga:
+                        </span>
+                        <span className="font-medium text-foreground text-right">
+                          {selectedMember.tempoLiga || "Não informado"}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -669,7 +769,8 @@ export function ProjectsSection({
                   </p>
                 </div>
 
-                {(selectedMember.carreira.length > 0 || selectedMember.areasAtuacao.length > 0) && (
+                {(selectedMember.carreira.length > 0 ||
+                  selectedMember.areasAtuacao.length > 0) && (
                   <div className="space-y-3 rounded-xl border border-border/50 bg-secondary/20 p-4">
                     <h4 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
                       <Briefcase className="h-4 w-4" />
@@ -678,10 +779,16 @@ export function ProjectsSection({
 
                     {selectedMember.carreira.length > 0 && (
                       <div className="mb-3">
-                        <span className="mb-2 block text-xs text-muted-foreground">Carreira de interesse</span>
+                        <span className="mb-2 block text-xs text-muted-foreground">
+                          Carreira de interesse
+                        </span>
                         <div className="flex flex-wrap gap-2">
                           {selectedMember.carreira.map((c) => (
-                            <Badge key={c} variant="outline" className="bg-primary/5 text-primary">
+                            <Badge
+                              key={c}
+                              variant="outline"
+                              className="bg-primary/5 text-primary"
+                            >
                               {c}
                             </Badge>
                           ))}
@@ -691,10 +798,16 @@ export function ProjectsSection({
 
                     {selectedMember.areasAtuacao.length > 0 && (
                       <div>
-                        <span className="mb-2 block text-xs text-muted-foreground">Áreas de atuação</span>
+                        <span className="mb-2 block text-xs text-muted-foreground">
+                          Áreas de atuação
+                        </span>
                         <div className="flex flex-wrap gap-2">
                           {selectedMember.areasAtuacao.map((a) => (
-                            <Badge key={a} variant="secondary" className="bg-secondary/50 text-foreground">
+                            <Badge
+                              key={a}
+                              variant="secondary"
+                              className="bg-secondary/50 text-foreground"
+                            >
                               {a}
                             </Badge>
                           ))}
@@ -712,7 +825,11 @@ export function ProjectsSection({
                     </h4>
                     <div className="flex flex-wrap gap-2">
                       {selectedMember.techs.map((t) => (
-                        <Badge key={t} variant="outline" className="border-cyan-500/30 bg-cyan-500/10 text-cyan-300">
+                        <Badge
+                          key={t}
+                          variant="outline"
+                          className="border-cyan-500/30 bg-cyan-500/10 text-cyan-300"
+                        >
                           {t}
                         </Badge>
                       ))}
@@ -729,12 +846,19 @@ export function ProjectsSection({
                     <div className="flex flex-wrap gap-2">
                       {selectedMember.projetosAtuais.length > 0 ? (
                         selectedMember.projetosAtuais.map((project) => (
-                          <Badge key={project} variant="secondary" className="border-border bg-secondary/50 text-foreground">
+                          <Badge
+                            key={project}
+                            variant="secondary"
+                            className="border-border bg-secondary/50 text-foreground"
+                          >
                             {project}
                           </Badge>
                         ))
                       ) : (
-                        <Badge variant="outline" className="border-emerald-400/20 bg-emerald-400/10 text-emerald-200">
+                        <Badge
+                          variant="outline"
+                          className="border-emerald-400/20 bg-emerald-400/10 text-emerald-200"
+                        >
                           Sem projeto atual
                         </Badge>
                       )}
@@ -744,49 +868,63 @@ export function ProjectsSection({
                   <div className="space-y-3 rounded-xl border border-border/50 bg-secondary/20 p-4">
                     <h4 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
                       <Rocket className="h-4 w-4" />
-                      Projetos de Interesse ({selectedMember.projetosInteresse.length})
+                      Projetos de Interesse (
+                      {selectedMember.projetosInteresse.length})
                     </h4>
                     <div className="flex flex-wrap gap-2">
                       {selectedMember.projetosInteresse.length > 0 ? (
                         selectedMember.projetosInteresse.map((project) => (
-                          <Badge key={project} variant="outline" className="border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 transition-colors">
+                          <Badge
+                            key={project}
+                            variant="outline"
+                            className="border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+                          >
                             {project}
                           </Badge>
                         ))
                       ) : (
-                        <span className="text-sm text-muted-foreground">Nenhum interesse mapeado</span>
+                        <span className="text-sm text-muted-foreground">
+                          Nenhum interesse mapeado
+                        </span>
                       )}
                     </div>
                   </div>
 
-                  {selectedMember.projetosFinalizados && selectedMember.projetosFinalizados.length > 0 && (
-                    <div className="space-y-3 rounded-xl border border-border/50 bg-secondary/20 p-4 sm:col-span-2">
-                      <h4 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-                        <Folder className="h-4 w-4" />
-                        Projetos Finalizados ({selectedMember.projetosFinalizados.length})
-                      </h4>
-                      <div className="flex flex-wrap gap-2">
-                        {selectedMember.projetosFinalizados.map((project) => (
-                          <Badge key={project} variant="outline" className="border-gray-500/30 bg-gray-500/10 text-gray-300">
-                            {project}
-                          </Badge>
-                        ))}
+                  {selectedMember.projetosFinalizados &&
+                    selectedMember.projetosFinalizados.length > 0 && (
+                      <div className="space-y-3 rounded-xl border border-border/50 bg-secondary/20 p-4 sm:col-span-2">
+                        <h4 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                          <Folder className="h-4 w-4" />
+                          Projetos Finalizados (
+                          {selectedMember.projetosFinalizados.length})
+                        </h4>
+                        <div className="flex flex-wrap gap-2">
+                          {selectedMember.projetosFinalizados.map((project) => (
+                            <Badge
+                              key={project}
+                              variant="outline"
+                              className="border-gray-500/30 bg-gray-500/10 text-gray-300"
+                            >
+                              {project}
+                            </Badge>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
                 </div>
 
-                {selectedMember.sugestaoRetomada && selectedMember.sugestaoRetomada.length > 0 && (
-                  <div className="space-y-3 rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-4">
-                    <h4 className="flex items-center gap-2 text-sm font-medium text-yellow-500/80">
-                      <AlertCircle className="h-4 w-4" />
-                      Sugestões de Retomada
-                    </h4>
-                    <p className="text-sm text-foreground/80">
-                      {selectedMember.sugestaoRetomada.join(" ")}
-                    </p>
-                  </div>
-                )}
+                {selectedMember.sugestaoRetomada &&
+                  selectedMember.sugestaoRetomada.length > 0 && (
+                    <div className="space-y-3 rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-4">
+                      <h4 className="flex items-center gap-2 text-sm font-medium text-yellow-500/80">
+                        <AlertCircle className="h-4 w-4" />
+                        Sugestões de Retomada
+                      </h4>
+                      <p className="text-sm text-foreground/80">
+                        {selectedMember.sugestaoRetomada.join(" ")}
+                      </p>
+                    </div>
+                  )}
               </div>
             </>
           )}

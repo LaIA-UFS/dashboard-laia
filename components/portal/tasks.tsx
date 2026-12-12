@@ -8,6 +8,7 @@ import {
   type Task,
 } from "@/lib/portal/model";
 import {
+  Required,
   type Props,
   Modal,
   Field,
@@ -219,6 +220,7 @@ export function Tasks({ v, run, target }: Props) {
             <div className={rows}>
               <Pick
                 label="Diretoria"
+                required={v.me.role === "DIRECTOR"}
                 name="team"
                 options={v.teams}
                 empty={
@@ -238,6 +240,7 @@ export function Tasks({ v, run, target }: Props) {
               />
             </div>
             <Multi
+              required
               label="Responsáveis"
               name="people"
               options={v.people.filter(
@@ -251,6 +254,7 @@ export function Tasks({ v, run, target }: Props) {
             />
             <div className={rows}>
               <Pick
+                required
                 name="priority"
                 label="Prioridade"
                 options={[...priorities]}
@@ -322,7 +326,15 @@ export function Tasks({ v, run, target }: Props) {
             >
               <Field
                 name="note"
-                label="Andamento, entrega ou orientação"
+                label={
+                  <>
+                    Andamento, entrega ou orientação
+                    <Required />{" "}
+                    <small>
+                      (obrigatório ao registrar atualização ou devolver)
+                    </small>
+                  </>
+                }
                 type="area"
               />
               <div className="flex flex-wrap gap-2">

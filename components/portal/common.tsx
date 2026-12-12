@@ -41,6 +41,13 @@ export function Modal({
     </Dialog>
   );
 }
+export function Required() {
+  return (
+    <span className="ml-1 text-red-500" aria-label="obrigatório">
+      *
+    </span>
+  );
+}
 export function Field({
   label,
   name,
@@ -48,7 +55,7 @@ export function Field({
   value = "",
   required = false,
 }: {
-  label: string;
+  label: ReactNode;
   name: string;
   type?: string;
   value?: string;
@@ -57,6 +64,7 @@ export function Field({
   return (
     <label>
       {label}
+      {required && <Required />}
       {type === "area" ? (
         <textarea
           name={name}
@@ -85,6 +93,7 @@ export function Pick({
   value,
   empty,
   onChange,
+  required = false,
 }: {
   label: string;
   name: string;
@@ -92,11 +101,14 @@ export function Pick({
   value?: string;
   empty?: string;
   onChange?: (s: string) => void;
+  required?: boolean;
 }) {
   return (
     <label>
       {label}
+      {required && <Required />}
       <select
+        required={required}
         defaultValue={value}
         name={name}
         onChange={(e) => onChange?.(e.target.value)}
@@ -120,15 +132,20 @@ export function Multi({
   name,
   options,
   values = [],
+  required = false,
 }: {
   label: string;
   name: string;
   options: Choices;
   values?: string[];
+  required?: boolean;
 }) {
   return (
-    <fieldset>
-      <legend>{label}</legend>
+    <fieldset data-required={required || undefined}>
+      <legend>
+        {label}
+        {required && <Required />}
+      </legend>
       <div className="max-h-44 overflow-y-auto rounded-lg border p-2">
         {options.length === 0 && <small>Nenhuma opção disponível.</small>}
         {options.map((o) => {
@@ -320,9 +337,23 @@ export function Form({
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
+        const empty = [
+          ...e.currentTarget.querySelectorAll("fieldset[data-required]"),
+        ].find((group) => !group.querySelector("input:checked"));
+        if (empty) {
+          empty.querySelector("input")?.focus();
+          alert(
+            "Selecione ao menos uma opção em " +
+              empty.querySelector("legend")?.textContent,
+          );
+          return;
+        }
         submit(new FormData(e.currentTarget));
       }}
     >
+      <p className="text-xs text-muted-foreground">
+        <Required /> Campo obrigatório
+      </p>
       {children}
       <button className="primary">{button}</button>
     </form>
