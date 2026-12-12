@@ -1,6 +1,6 @@
-import { accountRequest, eligible, limit } from "@/lib/portal/signup";
+import { accountRequest, limit } from "@/lib/portal/signup";
 import { freshState } from "@/lib/portal/directory";
-import { Problem, matchesInvite } from "@/lib/portal/accounts";
+import { Problem } from "@/lib/portal/accounts";
 import { ZodError } from "zod";
 const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -14,13 +14,7 @@ export async function POST(r: Request) {
       throw new Problem();
     await limit(r.headers.get("x-forwarded-for")?.split(",")[0] || "local");
     const input = await r.json();
-    const s = await freshState();
-    if (input.action === "list")
-      return json({
-        people: Object.values(s.users)
-          .filter((p) => eligible(p) && matchesInvite(p.id, input.invite))
-          .map(({ id, name }) => ({ id, name })),
-      });
+    await freshState();
     return json({ message: await accountRequest(input) });
   } catch (e) {
     return json(

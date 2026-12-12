@@ -102,6 +102,7 @@ export type Claim = {
   hash?: string;
   expires: number;
   verified?: boolean;
+  readBy?: string[];
   reset: boolean;
 };
 export type Subscription = {
@@ -143,8 +144,13 @@ export interface State {
   countExcused: boolean;
 }
 export interface View {
-  invitations?: Record<string, string>;
-  approvals?: { id: string; user: string; email: string }[];
+  approvals?: {
+    id: string;
+    name: string;
+    email: string;
+    position: string;
+    read: boolean;
+  }[];
   me: Person;
   people: Person[];
   names: Record<string, string>;

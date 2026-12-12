@@ -94,30 +94,6 @@ function History({ v, p }: { v: View; p: Person }) {
     </>
   );
 }
-function AccountInvite({ code }: { code: string }) {
-  const [result, setResult] = useState("");
-  const url = new URL("/conta#invite=" + code, window.location.origin).href;
-  return (
-    <section className="box min-w-0">
-      <h2>Convite para criar conta</h2>
-      <p>Envie este link em particular ao integrante. Ele vale até o fim do próximo dia em UTC. Após a confirmação do e-mail, aprove a conta na Gestão.</p>
-      <label>
-        Link individual
-        <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
-      </label>
-      <button type="button" className="btn" onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(url);
-          setResult("Convite copiado.");
-        } catch {
-          setResult("Selecione o link acima e copie manualmente.");
-        }
-      }}>Copiar convite</button>
-      {result && <small role="status">{result}</small>}
-    </section>
-  );
-}
-
 export function Management({ v, run, target }: Props) {
   const [open, select] = useState(target),
     [search, find] = useState(""),
@@ -158,47 +134,12 @@ export function Management({ v, run, target }: Props) {
           </button>
         </div>
       </div>
-      {Object.keys(v.invitations ?? {}).length > 0 && (
-        <section className="box">
-          <h2>Contas individuais</h2>
-          <p>Abra o perfil de quem ainda não tem conta e selecione “Copiar convite”. Confirme o endereço com a pessoa antes de aprovar o cadastro.</p>
-          {v.me.id === "root" && <small>O acesso coletivo da Executiva será encerrado quando todos os integrantes ativos da Executiva entrarem com suas contas individuais.</small>}
-        </section>
-      )}
-      {v.approvals?.map((c) => (
-        <section className="box" key={c.id}>
-          <strong>
-            {v.names[c.user]} · {c.email}
-          </strong>
-          <p>
-            Confirme a identidade e o endereço com o integrante por outro canal
-            antes de aprovar.
-          </p>
-          <div className="bar">
-            {[true, false].map((approve) => (
-              <button
-                className="btn"
-                key={String(approve)}
-                onClick={() => {
-                  if (
-                    confirm(
-                      (approve ? "Aprovar" : "Recusar") +
-                        " " +
-                        c.email +
-                        " para " +
-                        v.names[c.user] +
-                        "?",
-                    )
-                  )
-                    void run({ action: "approval", id: c.id, approve });
-                }}
-              >
-                {approve ? "Aprovar conta" : "Recusar"}
-              </button>
-            ))}
-          </div>
-        </section>
-      ))}
+      <p className="box">
+        Os integrantes podem solicitar acesso em “Criar conta” na tela de login.{" "}
+        <Link className="underline" href="/notificacoes">
+          Analisar pedidos nas notificações
+        </Link>
+      </p>
       <label>
         Buscar entre {v.people.length} integrantes
         <input
@@ -225,7 +166,7 @@ export function Management({ v, run, target }: Props) {
                     p.status === "ACTIVE" ? "text-violet-200" : "text-amber-300"
                   }
                 >
-                  {v.invitations?.[p.id]
+                  {p.status === "ACTIVE" && p.pending
                     ? "Cadastro pendente"
                     : statuses[p.status]}
                 </span>
@@ -254,9 +195,6 @@ export function Management({ v, run, target }: Props) {
                 Identificação · {person.id} · Ingresso{" "}
                 {person.since || "não informado"} · {person.duty}
               </small>
-              {v.invitations?.[person.id] && (
-                <AccountInvite key={person.id} code={v.invitations[person.id]} />
-              )}
               {person.id !== v.me.id && (
                 <div className="box">
                   <h2>Acesso individual</h2>

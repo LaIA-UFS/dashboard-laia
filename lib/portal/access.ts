@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { identity, check, invitation } from "./accounts.ts";
+import { identity, check } from "./accounts.ts";
 import {
   canManage,
   today,
@@ -88,10 +88,42 @@ export function projectView(s: State, user: User, section: string): View {
   check(admin || (!manage && section !== "frequencia"));
   const tasks = s.tasks.filter((t) => visible(user, t));
   const ids = new Set(tasks.map((t) => t.id));
+  const approvals = admin
+    ? (s.claims ?? []).flatMap((c) => {
+        const person = s.users[c.user];
+        if (
+          !c.verified ||
+          c.reset ||
+          c.expires <= Date.now() ||
+          !person ||
+          person.status !== "ACTIVE" ||
+          person.local ||
+          person.detached ||
+          person.email ||
+          person.id === "root"
+        )
+          return [];
+        return [
+          {
+            id: c.id,
+            name: person.name,
+            email: c.email,
+            position: person.position,
+            read: !!c.readBy?.includes(user.id),
+          },
+        ];
+      })
+    : [];
   const notices = s.notices.filter(
-    (n) => n.user === user.id && (!n.task || ids.has(n.task)) &&
-      (!n.message || s.messages.some(m => m.id === n.message &&
-        (admin || Object.hasOwn(m.recipients,user.id)))),
+    (n) =>
+      n.user === user.id &&
+      (!n.task || ids.has(n.task)) &&
+      (!n.message ||
+        s.messages.some(
+          (m) =>
+            m.id === n.message &&
+            (admin || Object.hasOwn(m.recipients, user.id)),
+        )),
   );
   const showTasks = manage || section === "tarefas";
   const people =
@@ -138,23 +170,7 @@ export function projectView(s: State, user: User, section: string): View {
         names.add(id);
   if (admin) names.add("root");
   return {
-    invitations:
-      manage && admin
-        ? Object.fromEntries(
-            people
-              .filter(
-                (p) =>
-                  p.status === "ACTIVE" && !p.local && !s.users[p.id].detached && !s.users[p.id].email,
-              )
-              .map((p) => [p.id, invitation(p.id)]),
-          )
-        : undefined,
-    approvals:
-      manage && admin
-        ? (s.claims ?? [])
-            .filter((c) => c.verified && c.expires > Date.now() && !c.reset)
-            .map(({ id, user, email }) => ({ id, user, email }))
-        : undefined,
+    approvals: admin && section === "notificacoes" ? approvals : undefined,
     me: identity(user),
     people,
     names: Object.fromEntries([...names].map((id) => [id, s.users[id].name])),
@@ -175,7 +191,9 @@ export function projectView(s: State, user: User, section: string): View {
       : [],
     messages,
     notices: section === "notificacoes" ? notices : [],
-    unread: notices.filter((n) => !n.read).length,
+    unread:
+      notices.filter((n) => !n.read).length +
+      approvals.filter((c) => !c.read).length,
     meetings: admin && (manage || section === "frequencia") ? s.meetings : [],
     countExcused: admin && s.countExcused,
     audit: admin && manage ? s.audit : [],

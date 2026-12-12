@@ -219,7 +219,12 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
           (c) =>
             c.id === a.id && !c.reset && c.verified && c.expires > Date.now(),
         );
-        check(admin && c && c.hash && c.user !== u.id);
+        check(admin);
+        check(
+          c && c.hash,
+          "Solicitação já analisada ou expirada. Atualize as notificações.",
+        );
+        check(c.user !== u.id);
         const p = s.users[c.user];
         check(
           p &&
@@ -235,18 +240,33 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
           p.email = c.email;
           p.hash = c.hash;
           p.pending = false;
-            p.signedIn = false;
+          p.signedIn = false;
           delete p.lookup;
           delete p.delivery;
-            // Entregar tarefas em aberto que aguardavam o primeiro e-mail verificado.
-            for (const task of s.tasks) {
-              if (task.stage === "Concluída" || !task.people.includes(p.id)) continue;
-              if (s.jobs?.some(j => j.user === p.id && j.task === task.id && j.status === "pending")) continue;
-              (s.jobs ??= []).push({
-                id: randomUUID(), user: p.id, task: task.id, assigned: true,
-                actor: task.creator, status: "pending", tries: 0, next: Date.now(),
-              });
-            }
+          // Entregar tarefas em aberto que aguardavam o primeiro e-mail verificado.
+          for (const task of s.tasks) {
+            if (task.stage === "Concluída" || !task.people.includes(p.id))
+              continue;
+            if (
+              s.jobs?.some(
+                (j) =>
+                  j.user === p.id &&
+                  j.task === task.id &&
+                  j.status === "pending",
+              )
+            )
+              continue;
+            (s.jobs ??= []).push({
+              id: randomUUID(),
+              user: p.id,
+              task: task.id,
+              assigned: true,
+              actor: task.creator,
+              status: "pending",
+              tries: 0,
+              next: Date.now(),
+            });
+          }
         }
         s.claims = s.claims?.filter(
           (x) => x.id !== c.id && (!a.approve || x.user !== c.user),
@@ -361,7 +381,7 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
           record(s, u, task, "Nova tarefa");
         }
         if (relevant)
-          for (const user of a.people.filter(id => s.users[id].email))
+          for (const user of a.people.filter((id) => s.users[id].email))
             (s.jobs ??= []).push({
               id: randomUUID(),
               user,
@@ -412,6 +432,17 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
         break;
       }
       case "seen":
+        if (admin)
+          for (const c of s.claims ?? []) {
+            if (
+              c.verified &&
+              !c.reset &&
+              c.expires > Date.now() &&
+              (!a.id || a.id === c.id) &&
+              !c.readBy?.includes(u.id)
+            )
+              (c.readBy ??= []).push(u.id);
+          }
         for (const n of s.notices)
           if (n.user === u.id && (!a.id || n.id === a.id)) n.read = true;
         break;

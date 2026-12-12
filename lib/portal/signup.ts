@@ -1,6 +1,6 @@
 import { randomUUID, createHmac, createHash } from "node:crypto";
 import { z } from "zod";
-import { check, Problem, revoke, audit, matchesInvite } from "./accounts.ts";
+import { check, Problem, revoke, audit } from "./accounts.ts";
 import { transact, readState } from "./store.ts";
 import {
   hashPassword,
@@ -9,7 +9,7 @@ import {
 } from "../auth/credentials.ts";
 import { deliver } from "./mail.ts";
 import type { User } from "./model.ts";
-export function eligible(u: User) {
+function eligible(u: User) {
   return (
     u.id !== "root" &&
     !u.local &&
@@ -84,18 +84,24 @@ function token(id: string) {
     .update("account:" + id)
     .digest("hex");
 }
+function normalizedName(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
 const data = z.object({
-  invite: z.string().length(64).optional(),
+  name: z.string().trim().min(2).max(180).optional(),
   action: z.enum(["register", "recover", "confirm", "reset"]),
   email: z.string().trim().toLowerCase().email().max(254).optional(),
-  user: z.string().max(64).optional(),
   password: z.string().min(12).max(256).optional(),
   repeat: z.string().max(256).optional(),
   code: z.string().length(64).optional(),
 });
 export async function accountRequest(input: unknown) {
-  const { action, email, user, password, repeat, code, invite } =
-    data.parse(input);
+  const { action, email, name, password, repeat, code } = data.parse(input);
   const state = await readState();
   const now = Date.now();
   const generic =
@@ -145,19 +151,19 @@ export async function accountRequest(input: unknown) {
   }
   check(email && email !== ADMIN_EMAIL, "Informe seu e-mail pessoal.");
   const reset = action === "recover";
-  const u = reset
-    ? Object.values(state.users).find((x) => x.email === email)
-    : state.users[user ?? ""];
-  if (reset && (!u || u.status !== "ACTIVE" || u.detached)) return generic;
-  check(u && Object.hasOwn(state.users, u.id));
+  const candidates = Object.values(state.users).filter((p) =>
+    reset
+      ? p.email === email && p.status === "ACTIVE" && !p.detached
+      : name && eligible(p) && normalizedName(p.name) === normalizedName(name),
+  );
+  if (reset && candidates.length !== 1) return generic;
+  check(
+    candidates.length === 1,
+    "Confira o nome completo cadastrado no Notion. Se já tiver conta, use a recuperação de senha.",
+  );
+  const u = candidates[0];
   if (!reset) {
-    check(
-      eligible(u) &&
-        matchesInvite(u.id, invite) &&
-        password &&
-        password === repeat,
-      "Confira o nome e a confirmação da senha.",
-    );
+    check(password && password === repeat, "As senhas não coincidem.");
     await strong(password, u.name);
   }
   const hash = !reset && password ? await hashPassword(password) : undefined;
@@ -169,6 +175,7 @@ export async function accountRequest(input: unknown) {
       reset
         ? p.email === email
         : eligible(p) &&
+            p.name === u.name &&
             !Object.values(s.users).some((x) => x.email === email) &&
             !s.claims.some(
               (x) => !x.reset && (x.email === email || x.user === p.id),
@@ -190,9 +197,7 @@ export async function accountRequest(input: unknown) {
     await deliver(
       email,
       "[LaIAMAP] " + title,
-      "Olá, " +
-        u.name +
-        "!\n\nEste link é válido por 30 minutos. Se não fez esta solicitação, ignore esta mensagem.",
+      "Olá!\n\nEste link é válido por 30 minutos. Se não fez esta solicitação, ignore esta mensagem.",
       title,
       "/conta#" + (reset ? "reset" : "confirm") + "=" + token(id),
       id,
@@ -208,5 +213,5 @@ export async function accountRequest(input: unknown) {
   }
   return reset
     ? generic
-    : "Abra o link enviado ao seu e-mail para confirmar o cadastro.";
+    : "Confirme seu e-mail pelo link enviado. Ele vale por 30 minutos. Em seguida, a Diretoria Executiva receberá seu pedido para análise.";
 }

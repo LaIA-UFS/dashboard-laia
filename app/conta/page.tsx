@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Required } from "@/components/portal/common";
 import { Input } from "@/components/ui/input";
@@ -34,6 +34,10 @@ export default function Account() {
     () => location.href,
     () => "",
   );
+  return <AccountForm key={url} url={url} />;
+}
+
+function AccountForm({ url }: { url: string }) {
   const params = new URLSearchParams(url.split("#")[1] || "");
   const action = !url
     ? undefined
@@ -44,25 +48,12 @@ export default function Account() {
         : new URL(url).searchParams.has("recover")
           ? "recover"
           : "register";
-  const invite = params.get("invite");
   const code = action ? params.get(action) : null;
-  const [people, list] = useState<{ id: string; name: string }[]>([]),
-    [password, type] = useState(""),
+  const [password, type] = useState(""),
     [show, toggle] = useState(false),
     [busy, lock] = useState(false),
     [error, fail] = useState(""),
-    [message, done] = useState(""),
-    [query, search] = useState("");
-  useEffect(() => {
-    if (action === "register" && invite)
-      request({ action: "list", invite })
-        .then((r) => {
-          list(r.people);
-          if (!r.people.length)
-            fail("Convite inválido, expirado ou já utilizado.");
-        })
-        .catch((e) => fail(e.message));
-  }, [action, invite]);
+    [message, done] = useState("");
   const score =
     Number(password.length >= 12) +
     Number(password.length >= 16) +
@@ -76,12 +67,7 @@ export default function Account() {
         {action && (
           <h1 className="my-4 text-2xl font-bold">{titles[action]}</h1>
         )}
-        {action === "register" && !invite ? (
-          <p>
-            Para proteger os dados dos integrantes, solicite seu link individual
-            à Diretoria Executiva. Abra o convite para criar sua conta.
-          </p>
-        ) : message ? (
+        {message ? (
           <p role="status">{message}</p>
         ) : (
           action && (
@@ -102,11 +88,11 @@ export default function Account() {
                       await request({
                         ...Object.fromEntries(f),
                         action,
-                        invite: invite || undefined,
                         code: code || undefined,
                       })
                     ).message,
                   );
+                  type("");
                 } catch (e) {
                   fail(e instanceof Error ? e.message : "Falha ao enviar.");
                 } finally {
@@ -116,36 +102,20 @@ export default function Account() {
             >
               {action === "register" && (
                 <>
-                  <label>
-                    Buscar integrante
-                    <Input
-                      type="search"
-                      value={query}
-                      onChange={(e) => search(e.target.value)}
-                      placeholder="Digite parte do nome"
-                    />
-                  </label>
+                  <p className="text-sm text-muted-foreground">
+                    Preencha seus dados e confirme seu e-mail. A Diretoria
+                    Executiva vai analisar sua solicitação.
+                  </p>
                   <label>
                     Nome completo
                     <Required />
-                    <select
-                      name="user"
+                    <Input
+                      name="name"
                       required
-                      className="mt-1 block h-11 w-full rounded-lg border bg-background px-2"
-                    >
-                      <option value="">Selecione seu nome</option>
-                      {people
-                        .filter((p) =>
-                          p.name
-                            .toLowerCase()
-                            .includes(query.trim().toLowerCase()),
-                        )
-                        .map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                    </select>
+                      autoComplete="name"
+                      maxLength={180}
+                      placeholder="Como consta no Notion"
+                    />
                   </label>
                 </>
               )}
@@ -224,7 +194,11 @@ export default function Account() {
                 </>
               )}
               <Button className="h-11" disabled={busy}>
-                {busy ? "Validando…" : titles[action]}
+                {busy
+                  ? "Validando…"
+                  : action === "register"
+                    ? "Solicitar acesso"
+                    : titles[action]}
               </Button>
             </form>
           )

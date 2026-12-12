@@ -5,8 +5,6 @@ import { PDFDocument } from "pdf-lib";
 import { hashPassword, ADMIN_EMAIL } from "../lib/auth/credentials.ts";
 import {
   syncDirectory,
-  invitation,
-  matchesInvite,
   current,
   authenticate,
   Problem,
@@ -81,29 +79,110 @@ test("migração idempotente, aprovação e recorte dos perfis", async () => {
   assert.ok(!JSON.stringify(await view(admin, "gestao")).includes("delivery"));
   assert.ok(!JSON.stringify(before).includes(m.password));
 });
-test("convites individuais são restritos à gestão, vinculados e temporários", async () => {
-  const v = await view(admin, "gestao");
-  assert.ok(matchesInvite(second, v.invitations[second]));
-  assert.equal(v.invitations[first], undefined);
-  assert.equal((await view(d.sid)).invitations, undefined);
-  assert.equal(matchesInvite(other, v.invitations[second]), false);
-  assert.equal(
-    matchesInvite(
-      second,
-      invitation(second, Math.floor(Date.now() / 86400000) - 2),
-    ),
-    false,
-  );
+test("cadastro direto rejeita identidade desconhecida, conta existente e seleção por identificador", async () => {
+  for (const identity of [
+    { name: "Pessoa ausente" },
+    { name: "Pessoa 1" },
+    { user: second },
+  ]) {
+    await assert.rejects(
+      accountRequest({
+        action: "register",
+        ...identity,
+        email: email(second),
+        password: "QualquerTeste9384",
+        repeat: "QualquerTeste9384",
+      }),
+      Problem,
+    );
+  }
+  assert.equal((await view(d.sid, "notificacoes")).approvals, undefined);
+});
+test("cadastro direto, confirmação e recusa compartilhada pela Executiva", async (t) => {
+  const sid = randomUUID(),
+    exec = randomUUID();
+  await transact((s) => {
+    s.users[exec] = {
+      ...s.users.root,
+      id: exec,
+      name: "Representante",
+      email: email(exec),
+    };
+    s.sessions[sid] = { user: exec, expires: Date.now() + 600000 };
+  });
+  for (const k of [
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "GOOGLE_REFRESH_TOKEN",
+  ]) {
+    const old = process.env[k];
+    process.env[k] = "test";
+    t.after(() => {
+      if (old === undefined) delete process.env[k];
+      else process.env[k] = old;
+    });
+  }
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (String(url).startsWith("https://api.pwnedpasswords.com/range/"))
+      return new Response("0".repeat(35) + ":0");
+    if (String(url) === "https://oauth2.googleapis.com/token")
+      return Response.json({ access_token: "test" });
+    assert.equal(
+      String(url),
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+    );
+    calls++;
+    return Response.json({ id: "test" });
+  });
+  const password = randomBytes(20).toString("hex");
+  const data = {
+    action: "register",
+    name: " PESSÔA   2 ",
+    email: email(second),
+    password,
+    repeat: password,
+    role: "EXECUTIVE",
+  };
+  await accountRequest(data);
+  assert.equal(calls, 1);
+  assert.deepEqual((await view(admin, "notificacoes")).approvals, []);
+  const c = (await readState()).claims.find((x) => x.user === second);
+  const code = createHmac("sha256", process.env.SESSION_SECRET)
+    .update("account:" + c.id)
+    .digest("hex");
+  await accountRequest({ action: "confirm", code, password });
+  for (const session of [admin, sid]) {
+    const v = await view(session, "notificacoes");
+    assert.equal(v.approvals.length, 1);
+    assert.equal(v.approvals[0].name, "Pessoa 2");
+    assert.equal(v.approvals[0].email, data.email);
+    assert.equal((await view(session, "contador")).unread, 1);
+    assert.ok(!JSON.stringify(v).includes(c.hash));
+  }
+  for (const session of [d.sid, m.sid]) {
+    assert.ok(
+      !JSON.stringify(await view(session, "notificacoes")).includes(data.email),
+    );
+    await assert.rejects(
+      mutate(session, { action: "approval", id: c.id, approve: false }),
+      Problem,
+    );
+  }
+  await mutate(sid, { action: "seen" });
+  assert.equal((await view(sid, "notificacoes")).unread, 0);
+  assert.equal((await view(admin, "notificacoes")).unread, 1);
+  await mutate(sid, { action: "approval", id: c.id, approve: false });
   await assert.rejects(
-    accountRequest({
-      action: "register",
-      user: second,
-      email: email(second),
-      password: "QualquerTeste9384",
-      repeat: "QualquerTeste9384",
-    }),
+    mutate(admin, { action: "approval", id: c.id, approve: true }),
     Problem,
   );
+  assert.equal((await view(admin, "notificacoes")).unread, 0);
+  assert.equal((await readState()).users[second].email, undefined);
+  await transact((s) => {
+    delete s.sessions[sid];
+    delete s.users[exec];
+  });
 });
 test("atribuição restrita, histórico, prazo, revisão, conclusão e remoção", async () => {
   const a = {
@@ -121,8 +200,13 @@ test("atribuição restrita, histórico, prazo, revisão, conclusão e remoção
   await assert.rejects(mutate(m.sid, a), Problem);
   await mutate(d.sid, a);
   const queued = (await readState()).jobs.filter((j) => j.task);
-  assert.deepEqual(queued.map((j) => j.user), [first]);
-  assert.ok((await readState()).notices.some(n=>n.task && n.user === second));
+  assert.deepEqual(
+    queued.map((j) => j.user),
+    [first],
+  );
+  assert.ok(
+    (await readState()).notices.some((n) => n.task && n.user === second),
+  );
   assert.ok(queued.every((j) => j.assigned && j.status === "pending"));
   const id = (await view(m.sid)).tasks[0].id;
   await transact((s) => {
@@ -340,18 +424,29 @@ test("reuniões gerais e de diretoria, edição e auditoria", async () => {
 test("a tarefa aguarda o cadastro e gera um único e-mail por responsável confirmado", async () => {
   const request = randomUUID();
   const task = {
-    request, action: "task", title: "Cadastro", description: "Entrega",
-    team: "", project: "", people: [first, second], priority: "Alta", due: "", links: [],
+    request,
+    action: "task",
+    title: "Cadastro",
+    description: "Entrega",
+    team: "",
+    project: "",
+    people: [first, second],
+    priority: "Alta",
+    due: "",
+    links: [],
   };
   await assert.rejects(mutate(admin, task), Problem);
   await account(first, "ACTIVE");
   await mutate(admin, task);
   await mutate(admin, task);
   const s = await readState();
-  const tasks = s.tasks.filter(t => t.title === task.title);
+  const tasks = s.tasks.filter((t) => t.title === task.title);
   assert.equal(tasks.length, 1);
-  assert.deepEqual(s.jobs.filter(j => j.task === tasks[0].id).map(j => j.user), [first]);
-  assert.ok(s.notices.some(n => n.user === second && n.task === tasks[0].id));
+  assert.deepEqual(
+    s.jobs.filter((j) => j.task === tasks[0].id).map((j) => j.user),
+    [first],
+  );
+  assert.ok(s.notices.some((n) => n.user === second && n.task === tasks[0].id));
 });
 test("confirmação exige a senha do cadastro, aprovação executiva e uso único", async () => {
   const id = randomUUID(),
@@ -382,12 +477,27 @@ test("confirmação exige a senha do cadastro, aprovação executiva e uso únic
     Problem,
   );
   assert.equal(await authenticate(email(second), password, second), null);
-  assert.equal((await view(admin, "gestao")).approvals[0].email, email(second));
+  const notifications = await view(admin, "notificacoes");
+  assert.equal(notifications.approvals[0].email, email(second));
+  assert.equal(notifications.approvals[0].read, false);
+  assert.equal((await view(admin, "gestao")).approvals, undefined);
+  await assert.rejects(mutate((await login(director)).sid, approve), Problem);
+  await mutate(admin, { action: "seen", id });
+  const seen = await view(admin, "notificacoes");
+  assert.equal(seen.approvals[0].read, true);
+  assert.equal(seen.unread, notifications.unread - 1);
   await mutate(admin, approve);
+  assert.deepEqual((await view(admin, "notificacoes")).approvals, []);
   await assert.rejects(mutate(admin, approve), Problem);
   const state = await readState();
-  const task = state.tasks.find(t => t.title === "Cadastro");
-  assert.deepEqual(state.jobs.filter(j => j.task === task.id).map(j => j.user).sort(), [first, second].sort());
+  const task = state.tasks.find((t) => t.title === "Cadastro");
+  assert.deepEqual(
+    state.jobs
+      .filter((j) => j.task === task.id)
+      .map((j) => j.user)
+      .sort(),
+    [first, second].sort(),
+  );
   assert.equal(
     (await authenticate(email(second), password, second)).role,
     "MEMBER",

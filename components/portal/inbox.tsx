@@ -18,6 +18,7 @@ import {
 export function Notifications({ v, run }: Props) {
   const router = useRouter();
   const [unread, filter] = useState(false);
+  const requests = (v.approvals ?? []).filter((c) => !unread || !c.read);
   const list = v.notices.filter((n) => !unread || !n.read);
   return (
     <>
@@ -39,7 +40,55 @@ export function Notifications({ v, run }: Props) {
         />{" "}
         Apenas não lidas
       </label>
-      {!list.length && <Empty>Nenhuma notificação.</Empty>}
+      {requests.length > 0 && (
+        <h2>Solicitações de acesso · {requests.length}</h2>
+      )}
+      {requests.map((c) => (
+        <section key={c.id} className={"box " + (c.read ? "" : "new")}>
+          <div className="bar">
+            <strong>{c.name}</strong>
+            <span className="tag">{c.position}</span>
+          </div>
+          <p className="break-all">{c.email}</p>
+          <small>
+            E-mail confirmado. Verifique se o endereço pertence ao integrante
+            antes de aceitar.
+          </small>
+          <div className="flex flex-wrap gap-2">
+            {[true, false].map((approve) => (
+              <button
+                key={String(approve)}
+                className={approve ? "primary" : "btn"}
+                onClick={() => {
+                  if (
+                    confirm(
+                      (approve
+                        ? "Liberar o acesso de "
+                        : "Recusar o pedido de ") +
+                        c.name +
+                        " com o e-mail " +
+                        c.email +
+                        "?",
+                    )
+                  )
+                    void run({ action: "approval", id: c.id, approve });
+                }}
+              >
+                {approve ? "Aceitar" : "Recusar"}
+              </button>
+            ))}
+            {!c.read && (
+              <button
+                className="btn"
+                onClick={() => run({ action: "seen", id: c.id })}
+              >
+                Marcar como lida
+              </button>
+            )}
+          </div>
+        </section>
+      ))}
+      {!requests.length && !list.length && <Empty>Nenhuma notificação.</Empty>}
       <Pages
         items={list}
         render={(n) => (

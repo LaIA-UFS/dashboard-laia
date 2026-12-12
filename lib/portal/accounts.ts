@@ -24,21 +24,6 @@ function key(purpose: string) {
 function lookup(value: string) {
   return createHmac("sha256", key("index")).update(value).digest("hex");
 }
-export function invitation(
-  id: string,
-  day = Math.floor(Date.now() / 86400000),
-) {
-  return createHmac("sha256", key("signup"))
-    .update(id + ":" + day)
-    .digest("hex");
-}
-export function matchesInvite(id: string, code: unknown) {
-  const day = Math.floor(Date.now() / 86400000);
-  return (
-    typeof code === "string" &&
-    [day, day - 1].some((d) => invitation(id, d) === code)
-  );
-}
 export function audit(s: State, actor: string, target: string, text: string) {
   s.audit.unshift({ actor, target, text, at: new Date().toISOString() });
 }
