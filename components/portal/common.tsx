@@ -193,16 +193,20 @@ export function Upload() {
     if (
       unique.some(
         (f) =>
-          f.type !== "application/pdf" ||
-          !f.name.toLowerCase().endsWith(".pdf"),
+          ![
+            "application/pdf",
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+          ].includes(f.type),
       )
     ) {
-      setError("Selecione apenas arquivos PDF.");
+      setError("Selecione PDF, JPEG, PNG ou WebP.");
       update(files);
       return;
     }
     if (unique.length > 5 || unique.reduce((n, f) => n + f.size, 0) > 3000000) {
-      setError("Limite de 5 PDFs e 3 MB no total.");
+      setError("Limite de 5 arquivos e 3 MB no total.");
       update(files);
       return;
     }
@@ -211,7 +215,7 @@ export function Upload() {
   }
   return (
     <fieldset>
-      <legend>Documentos em PDF · até 5 arquivos e 3 MB no total</legend>
+      <legend>PDF ou imagens · até 5 arquivos e 3 MB no total</legend>
       <div
         className={
           "rounded-xl border-2 border-dashed p-4 text-center " +
@@ -231,7 +235,7 @@ export function Upload() {
           add([...e.dataTransfer.files]);
         }}
       >
-        <p>Arraste e solte os PDFs aqui</p>
+        <p>Arraste e solte os arquivos aqui</p>
         <button
           type="button"
           className="btn mt-2"
@@ -242,11 +246,11 @@ export function Upload() {
         <input
           ref={input}
           type="file"
-          accept="application/pdf,.pdf"
+          accept="application/pdf,.pdf,image/jpeg,image/png,image/webp"
           name="files"
           multiple
           className="sr-only"
-          aria-label="Selecionar documentos PDF"
+          aria-label="Selecionar arquivos"
           onChange={(e) => add([...(e.currentTarget.files || [])])}
         />
       </div>

@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { dispatch } from "@/lib/portal/dispatch";
 import { getSession } from "@/lib/auth/session";
 import { mutate } from "@/lib/portal/actions";
 import { current, Problem, syncDirectory } from "@/lib/portal/accounts";
@@ -33,7 +35,7 @@ export async function GET(request: Request) {
       if (!bytes) throw new Problem("Documento indisponível.", 404);
       return new Response(new Uint8Array(Buffer.from(bytes, "base64")), {
         headers: {
-          "Content-Type": "application/pdf",
+          "Content-Type": doc.mime || "application/pdf",
           "Cache-Control": "private, no-store",
           "X-Content-Type-Options": "nosniff",
           "Content-Security-Policy": "frame-ancestors 'self'",
@@ -61,9 +63,11 @@ export async function GET(request: Request) {
             reminders(s, current(s, session.sid));
             return s;
           });
+    if (state.jobs?.some((j) => j.status === "pending" && j.next <= Date.now()))
+      after(dispatch);
     const etag = '"' + state.rev + "-" + session.user.id + "-" + section + '"';
     const headers = {
-      "Cache-Control": "private, no-cache",
+      "Cache-Control": "private, no-store",
       ETag: etag,
       Vary: "Cookie",
     };
@@ -92,7 +96,9 @@ export async function POST(request: Request) {
       const db = await readDatabase();
       return json(await syncDirectory(db.membros, db.projetos, session.sid));
     }
-    return json(await mutate(session.sid, input, files));
+    const result = await mutate(session.sid, input, files);
+    if (["task", "send", "advance", "approval"].includes(input.action)) after(dispatch);
+    return json(result);
   } catch (e) {
     return failure(e);
   }

@@ -158,6 +158,22 @@ export function Inbox({ v, run, target }: Props) {
           </small>
           <p className="whitespace-pre-wrap">{message.body}</p>
           <Docs files={message.files} />
+          {message.sender === v.me.id && (
+            <button
+              className="btn text-red-400"
+              onClick={async () => {
+                if (
+                  confirm(
+                    "Excluir esta mensagem para todos? Esta ação é permanente.",
+                  ) &&
+                  (await run({ action: "deleteMessage", id: message.id }))
+                )
+                  select("");
+              }}
+            >
+              Excluir para todos
+            </button>
+          )}
           {admin && (
             <>
               <h2>Confirmações de leitura</h2>

@@ -4,7 +4,7 @@ import {
   canManage,
   priorities,
   stages,
-  today,
+  overdue,
   type Task,
 } from "@/lib/portal/model";
 import {
@@ -42,8 +42,7 @@ export function Tasks({ v, run, target }: Props) {
   const names = (t: Task) => t.people.map((k) => v.names[k]).join(", ");
   const project = (t: Task) =>
     v.projects.find((p) => p.id === t.project)?.name || "Geral";
-  const late = (t: Task) =>
-    !!t.due && t.due < today() && t.stage !== "Concluída";
+  const late = (t: Task) => overdue(t);
   const list = v.tasks.filter(
     (t) =>
       (!filter.q || t.title.toLowerCase().includes(filter.q.toLowerCase())) &&
@@ -174,7 +173,7 @@ export function Tasks({ v, run, target }: Props) {
                       }
                     >
                       <CalendarDays className="mr-1 inline" size={13} />
-                      {day(t.due)} {late(t) && "· Atrasada"}
+                      {day(t.due)} {t.time} {late(t) && "· Atrasada"}
                     </span>
                     {!!t.files.length && (
                       <span>
@@ -261,6 +260,12 @@ export function Tasks({ v, run, target }: Props) {
                 value={task?.priority || "Média"}
               />
               <Field type="date" label="Prazo" name="due" value={task?.due} />
+              <Field
+                type="time"
+                label="Horário de entrega (Brasília)"
+                name="time"
+                value={task?.time}
+              />
             </div>
             <Field
               label="Links · um por linha"
@@ -285,7 +290,8 @@ export function Tasks({ v, run, target }: Props) {
             )}
           </div>
           <p>
-            {project(task)} · {task.team || "Executiva"} · {day(task.due)}
+            {project(task)} · {task.team || "Executiva"} · {day(task.due)}{" "}
+            {task.time}
           </p>
           <p className="whitespace-pre-wrap">{task.description}</p>
           <p>Responsáveis · {names(task)}</p>

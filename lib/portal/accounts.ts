@@ -1,15 +1,5 @@
-import {
-  randomBytes,
-  createCipheriv,
-  createDecipheriv,
-  createHmac,
-  randomUUID,
-} from "node:crypto";
-import {
-  hashPassword,
-  verifyPassword,
-  isAllowedEmail,
-} from "../auth/credentials.ts";
+import { createHmac, randomUUID } from "node:crypto";
+import { verifyPassword, isAllowedEmail } from "../auth/credentials.ts";
 import { transact } from "./store.ts";
 import type { State, User, Person } from "./model.ts";
 import type { RawMember, RawProject } from "../types.ts";
@@ -34,57 +24,28 @@ function key(purpose: string) {
 function lookup(value: string) {
   return createHmac("sha256", key("index")).update(value).digest("hex");
 }
+export function invitation(
+  id: string,
+  day = Math.floor(Date.now() / 86400000),
+) {
+  return createHmac("sha256", key("signup"))
+    .update(id + ":" + day)
+    .digest("hex");
+}
+export function matchesInvite(id: string, code: unknown) {
+  const day = Math.floor(Date.now() / 86400000);
+  return (
+    typeof code === "string" &&
+    [day, day - 1].some((d) => invitation(id, d) === code)
+  );
+}
 export function audit(s: State, actor: string, target: string, text: string) {
   s.audit.unshift({ actor, target, text, at: new Date().toISOString() });
 }
 export function revoke(s: State, id: string) {
+  s.subscriptions = s.subscriptions?.filter((p) => p.user !== id);
   for (const [k, v] of Object.entries(s.sessions))
     if (v.user === id) delete s.sessions[k];
-}
-export async function issue(s: State, u: User) {
-  const admin = process.env.ADMIN_PASSWORD_HASH;
-  check(admin);
-  for (let i = 0; i < 100; i++) {
-    const password = randomBytes(18).toString("base64url");
-    const idx = lookup(password);
-    if (s.used.includes(idx) || (await verifyPassword(password, admin)))
-      continue;
-    const iv = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", key("delivery:" + u.id), iv);
-    u.delivery = Buffer.concat([
-      iv,
-      cipher.update(password, "utf8"),
-      cipher.final(),
-      cipher.getAuthTag(),
-    ]).toString("base64");
-    u.pending = true;
-    u.hash = await hashPassword(password);
-    s.used.push(idx);
-    u.lookup = idx;
-    revoke(s, u.id);
-    return;
-  }
-  throw new Problem("Não foi possível reservar uma senha exclusiva.", 409);
-}
-export function reveal(u: User) {
-  check(
-    u.delivery && u.pending && u.status === "ACTIVE",
-    "Credencial indisponível. Redefina o acesso se necessário.",
-  );
-  const bytes = Buffer.from(u.delivery, "base64");
-  const decipher = createDecipheriv(
-    "aes-256-gcm",
-    key("delivery:" + u.id),
-    bytes.subarray(0, 12),
-  );
-  decipher.setAuthTag(bytes.subarray(-16));
-  const password = Buffer.concat([
-    decipher.update(bytes.subarray(12, -16)),
-    decipher.final(),
-  ]).toString();
-  delete u.delivery;
-  u.pending = false;
-  return password;
 }
 export function identity(u: User): Person {
   const {
@@ -116,7 +77,7 @@ export function current(s: State, sid: string) {
   const session = s.sessions[sid];
   const u =
     session && session.expires > Date.now() ? s.users[session.user] : null;
-  if (!u || u.status !== "ACTIVE" || u.pending)
+  if (!u || u.status !== "ACTIVE" || u.pending || u.detached || u.local)
     throw new Problem("Sessão expirada.", 401);
   return u;
 }
@@ -139,18 +100,47 @@ export async function authenticate(
   if (!allowed)
     throw new Problem("Muitas tentativas. Aguarde cinco minutos.", 429);
   const admin = process.env.ADMIN_PASSWORD_HASH;
-  if (!admin || !isAllowedEmail(email) || !password || password.length > 256)
-    return null;
+  if (!admin || !password || password.length > 256) return null;
   return transact(async (s) => {
+    const legacy = isAllowedEmail(email);
     const index = lookup(password);
-    const u =
-      Object.values(s.users).find((x) => x.lookup === index) ?? s.users.root;
+    const u = legacy
+      ? (Object.values(s.users).find((x) => !x.email && x.lookup === index) ??
+        s.users.root)
+      : Object.values(s.users).find(
+          (x) => x.email === email.toLowerCase().trim(),
+        );
+    const valid = await verifyPassword(password, u?.hash ?? admin);
     if (
-      !(await verifyPassword(password, u.hash ?? admin)) ||
+      !u ||
+      (!u.hash && u.id !== "root") ||
+      !valid ||
       u.pending ||
-      u.status !== "ACTIVE"
+      u.detached ||
+      u.status !== "ACTIVE" ||
+      u.local
     )
       return null;
+    if (u.email) {
+      u.signedIn = true;
+      const exec = Object.values(s.users).filter(
+        (x) =>
+          x.id !== "root" &&
+          !x.local &&
+          x.status === "ACTIVE" &&
+          x.role === "EXECUTIVE",
+      );
+      if (
+        u.role === "EXECUTIVE" &&
+        s.users.root.status === "ACTIVE" &&
+        exec.length &&
+        exec.every((x) => x.email && x.signedIn)
+      ) {
+        s.users.root.status = "SUSPENDED";
+        revoke(s, "root");
+        audit(s, u.id, "root", "Acesso coletivo encerrado");
+      }
+    }
     delete s.attempts[k];
     s.attempts.global.count = Math.max(0, s.attempts.global.count - 1);
     for (const [id, a] of Object.entries(s.sessions))
@@ -191,7 +181,15 @@ export async function syncDirectory(
       const teams = (
         Array.isArray(areas) ? areas : areas ? [areas] : []
       ).filter((t) => t !== "Não Incluso");
-      const detached = position === "Desvinculado";
+      const detached = ![
+        "Diretor",
+        "Membro Efetivo",
+        "Associado",
+        "Secretária Geral",
+        "Vice-presidente",
+        "Presidente",
+        "Membro",
+      ].includes(m.Status || "");
       const role =
         position === "Diretor" && teams.length
           ? "DIRECTOR"
@@ -212,11 +210,11 @@ export async function syncDirectory(
           since: m.Entrada || "",
           duty: "",
           status: detached ? "SUSPENDED" : "ACTIVE",
-          pending: false,
+          pending: true,
           detached,
         };
         s.users[id] = u;
-        await issue(s, u);
+
         audit(s, actor.id, id, "Cadastro importado · " + position);
       } else {
         old.name = name;
@@ -225,14 +223,32 @@ export async function syncDirectory(
           revoke(s, id);
           audit(s, actor.id, id, "Desvinculado no Notion");
         }
+        if (
+          old.detached &&
+          !detached &&
+          old.status === "SUSPENDED" &&
+          !old.manualBlock
+        )
+          old.status = "ACTIVE";
         old.detached = detached;
-        if (!old.override && id !== actor.id) {
+        if (old.pending && !old.email) {
+          delete old.hash;
+          delete old.lookup;
+          delete old.delivery;
+        }
+        {
           const changed = old.role !== role;
           if (changed || old.teams.join() !== teams.join()) {
             revoke(s, id);
             old.role = role;
             old.teams = teams;
-            await issue(s, old);
+            old.signedIn = false;
+            if (!old.email) {
+              old.pending = true;
+              delete old.hash;
+              delete old.lookup;
+              delete old.delivery;
+            }
             audit(s, actor.id, id, "Vínculo atualizado no Notion");
           }
           old.position = position;
@@ -240,6 +256,9 @@ export async function syncDirectory(
         }
       }
     }
+    s.claims = s.claims?.filter(
+      (c) => c.expires > Date.now() && s.users[c.user]?.status === "ACTIVE",
+    );
     s.teams = [
       ...new Set([
         ...s.teams,
@@ -255,10 +274,11 @@ export async function syncDirectory(
       if (existing) Object.assign(existing, { name, active: true });
       else s.projects.push({ id, name, active: true });
     }
+    s.synced = Date.now();
     const users = Object.values(s.users).filter((u) => u.id !== "root");
     return {
       total: users.length,
-      unique: new Set(users.map((u) => u.lookup)).size,
+      unique: new Set(users.map((u) => u.id)).size,
       active: users.filter((u) => u.status === "ACTIVE").map((u) => u.role),
       blocked: users.filter((u) => u.status !== "ACTIVE").length,
       projects: s.projects.filter((p) => p.active).length,

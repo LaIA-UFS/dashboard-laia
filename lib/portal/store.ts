@@ -1,4 +1,4 @@
-import {mkdirSync} from "node:fs";
+import { mkdirSync } from "node:fs";
 import { getResponseStoreConfig } from "../forms/response-store.ts";
 import { getNotionConfig } from "../notion/config.ts";
 import type { State } from "./model.ts";
@@ -23,7 +23,8 @@ function local() {
     const sqlite = process.getBuiltinModule(
       "node:sqlite",
     ) as typeof import("node:sqlite");
-    if(!process.env.LAIA_DB_PATH)mkdirSync(path.join(process.cwd(),"db"),{recursive:true});
+    if (!process.env.LAIA_DB_PATH)
+      mkdirSync(path.join(process.cwd(), "db"), { recursive: true });
     db = new sqlite.DatabaseSync(
       process.env.LAIA_DB_PATH ||
         path.join(process.cwd(), "db", "portal.sqlite"),
@@ -92,18 +93,31 @@ export async function readState(): Promise<State> {
   const value = await readValue("state");
   return value === null ? initial() : JSON.parse(value);
 }
-type Blobs = Record<string, string>;
+type Blobs = Record<string, string | null>;
 // Commit metadata, receipts and private files together only if the read version is still current.
 async function save(s: State, files: Blobs) {
   const key = prefix() + "state";
   const previous = s.rev++;
   const data = JSON.stringify(s);
-  const pairs = Object.entries(files).flatMap(([k, v]) => [prefix() + k, v]);
+  const remove: string[] = [],
+    pairs: string[] = [];
+  for (const [k, v] of Object.entries(files))
+    if (v === null) remove.push(prefix() + k);
+    else pairs.push(prefix() + k, v);
   if (getResponseStoreConfig()) {
     const script =
-      "local r=redis.call('GET',KEYS[1]); if (r and cjson.decode(r).rev or 0)~=tonumber(ARGV[1]) then return 0 end; redis.call('MSET',KEYS[1],unpack(ARGV,2)); return 1";
+      "local r=redis.call('GET',KEYS[1]); if (r and cjson.decode(r).rev or 0)~=tonumber(ARGV[1]) then return 0 end; redis.call('MSET',KEYS[1],unpack(ARGV,2)); if #KEYS>1 then redis.call('DEL',unpack(KEYS,2)) end; return 1";
     return (
-      (await redis(["EVAL", script, 1, key, previous, data, ...pairs])) === 1
+      (await redis([
+        "EVAL",
+        script,
+        1 + remove.length,
+        key,
+        ...remove,
+        previous,
+        data,
+        ...pairs,
+      ])) === 1
     );
   }
   const conn = local();
@@ -127,6 +141,8 @@ async function save(s: State, files: Blobs) {
       conn
         .prepare("INSERT INTO portal VALUES(?,?)")
         .run(pairs[i], pairs[i + 1]);
+    for (const k of remove)
+      conn.prepare("DELETE FROM portal WHERE id=?").run(k);
     conn.exec("COMMIT");
     return true;
   } catch (error) {

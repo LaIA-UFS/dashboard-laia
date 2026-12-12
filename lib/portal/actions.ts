@@ -1,15 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { PDFDocument } from "pdf-lib";
-import {
-  audit,
-  check,
-  current,
-  issue,
-  Problem,
-  reveal,
-  revoke,
-} from "./accounts.ts";
+import { audit, check, current, Problem, revoke } from "./accounts.ts";
 import { transact } from "./store.ts";
 import { notify, visible } from "./access.ts";
 import {
@@ -35,23 +27,16 @@ const teams = z
   .max(50)
   .transform((v) => [...new Set(v)]);
 const date = z.string().date();
-const person = z.object({
-  role: z.enum(["EXECUTIVE", "DIRECTOR", "MEMBER"]),
-  teams,
-  position: title,
-  duty: text,
-  since: z.string().max(20),
-});
 const schema = z.discriminatedUnion("action", [
-  person.extend({ action: z.literal("create"), name: title }),
-  person.extend({ action: z.literal("profile"), id }),
+  z.object({ action: z.literal("deleteMessage"), id }),
+  z.object({ action: z.literal("approval"), id, approve: z.boolean() }),
   z.object({
     action: z.literal("account"),
     id,
-    op: z.enum(["reset", "reveal", "revoke", "ACTIVE", "SUSPENDED", "BANNED"]),
+    op: z.enum(["revoke", "ACTIVE", "SUSPENDED", "BANNED"]),
     reason: text,
   }),
-  z.object({ action: z.literal("team"), name: team.min(1), previous: team }),
+
   z.object({
     action: z.literal("task"),
     id: id.optional(),
@@ -61,6 +46,9 @@ const schema = z.discriminatedUnion("action", [
     people: ids,
     project: z.union([id, z.literal("")]),
     priority: z.enum(priorities),
+    time: z
+      .union([z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), z.literal("")])
+      .optional(),
     due: z.union([date, z.literal("")]),
     links: z
       .array(
@@ -109,15 +97,46 @@ const schema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("policy"), count: z.boolean() }),
 ]);
-async function attachments(files: File[], store: Record<string, string>) {
+async function attachments(
+  files: File[],
+  store: Record<string, string | null>,
+) {
   check(
     files.length <= 5 && files.reduce((n, f) => n + f.size, 0) <= 3000000,
-    "Limite de 5 PDFs e 3 MB por envio.",
+    "Limite de 5 arquivos e 3 MB por envio.",
   );
   const entries: Attachment[] = [];
   for (const file of files) {
     const bytes = Buffer.from(await file.arrayBuffer());
     try {
+      if (["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+        const sharp = (await import("sharp")).default;
+        const image = sharp(bytes, { limitInputPixels: 25000000 });
+        check(
+          ["jpeg", "png", "webp"].includes(
+            (await image.metadata()).format || "",
+          ),
+        );
+        const clean = await image
+          .rotate()
+          .resize({
+            width: 2000,
+            height: 2000,
+            fit: "inside",
+            withoutEnlargement: true,
+          })
+          .jpeg({ quality: 82 })
+          .toBuffer();
+        check(clean.length <= 3000000);
+        const id = randomUUID();
+        store[id] = clean.toString("base64");
+        entries.push({
+          id,
+          name: file.name.slice(-150) + ".jpg",
+          mime: "image/jpeg",
+        });
+        continue;
+      }
       if (
         file.type !== "application/pdf" ||
         !file.name.toLowerCase().endsWith(".pdf") ||
@@ -139,7 +158,7 @@ async function attachments(files: File[], store: Record<string, string>) {
         throw Error();
     } catch {
       throw new Problem(
-        "Envie um PDF válido, sem senha ou conteúdo ativo.",
+        "Envie uma imagem válida ou um PDF, sem senha ou conteúdo ativo.",
         400,
       );
     }
@@ -164,12 +183,16 @@ function record(s: State, u: User, t: Task, text: string) {
 }
 export async function mutate(sid: string, input: unknown, files: File[] = []) {
   const a = schema.parse(input);
+  const request = z
+    .object({ request: z.string().uuid().optional() })
+    .parse(input).request;
   return transact(async (s, blobs) => {
     const u = current(s, sid),
       admin = u.role === "EXECUTIVE",
       now = new Date().toISOString();
     const active = Object.values(s.users).filter(
-      (p) => p.id !== "root" && p.status === "ACTIVE",
+      (p) =>
+        p.id !== "root" && !p.local && !p.detached && p.status === "ACTIVE",
     );
     const valid = (list: string[]) =>
       list.length && list.every((k) => active.some((p) => p.id === k));
@@ -180,7 +203,81 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
         )
         .map((p) => p.id);
     check(!files.length || a.action === "task" || a.action === "send");
+    if (request && (a.action === "send" || a.action === "task")) {
+      const key = u.id + "/" + request;
+      if (s.requests?.[key]) return { ok: true };
+      s.requests = Object.fromEntries(
+        Object.entries(s.requests ?? {}).filter(
+          ([, at]) => at > Date.now() - 86400000,
+        ),
+      );
+      s.requests[key] = Date.now();
+    }
     switch (a.action) {
+      case "approval": {
+        const c = s.claims?.find(
+          (c) =>
+            c.id === a.id && !c.reset && c.verified && c.expires > Date.now(),
+        );
+        check(admin && c && c.hash && c.user !== u.id);
+        const p = s.users[c.user];
+        check(
+          p &&
+            !p.local &&
+            !p.detached &&
+            p.id !== "root" &&
+            p.status === "ACTIVE" &&
+            !p.email,
+        );
+        if (a.approve) {
+          check(!Object.values(s.users).some((x) => x.email === c.email));
+          revoke(s, p.id);
+          p.email = c.email;
+          p.hash = c.hash;
+          p.pending = false;
+            p.signedIn = false;
+          delete p.lookup;
+          delete p.delivery;
+            // Entregar tarefas em aberto que aguardavam o primeiro e-mail verificado.
+            for (const task of s.tasks) {
+              if (task.stage === "Concluída" || !task.people.includes(p.id)) continue;
+              if (s.jobs?.some(j => j.user === p.id && j.task === task.id && j.status === "pending")) continue;
+              (s.jobs ??= []).push({
+                id: randomUUID(), user: p.id, task: task.id, assigned: true,
+                actor: task.creator, status: "pending", tries: 0, next: Date.now(),
+              });
+            }
+        }
+        s.claims = s.claims?.filter(
+          (x) => x.id !== c.id && (!a.approve || x.user !== c.user),
+        );
+        audit(
+          s,
+          u.id,
+          p.id,
+          a.approve ? "Conta individual aprovada" : "Solicitação recusada",
+        );
+        break;
+      }
+      case "deleteMessage": {
+        const m = s.messages.find((m) => m.id === a.id);
+        check(m && m.sender === u.id);
+        s.messages = s.messages.filter((x) => x.id !== a.id);
+        const removed = new Set(
+          s.notices.filter((n) => n.message === a.id).map((n) => n.id),
+        );
+        s.notices = s.notices.filter((n) => n.message !== a.id);
+        s.jobs = s.jobs?.filter((j) => !j.notice || !removed.has(j.notice));
+        for (const f of m.files)
+          if (
+            ![...s.messages, ...s.tasks].some((x) =>
+              x.files.some((y) => y.id === f.id),
+            )
+          )
+            blobs[f.id] = null;
+        audit(s, u.id, m.id, "Mensagem excluída pelo autor");
+        break;
+      }
       case "task": {
         const t = a.id ? s.tasks.find((t) => t.id === a.id) : null;
         check(u.role !== "MEMBER" && (!a.id || (t && canManage(u, t))));
@@ -206,9 +303,20 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
           project: a.project,
           priority: a.priority,
           due: a.due,
+          time: a.due ? a.time || "" : "",
           links: a.links,
         };
         const docs = await attachments(files, blobs);
+        const previous = t?.people ?? [];
+        const relevant =
+          !t ||
+          t.description !== a.description ||
+          t.due !== a.due ||
+          (t.time || "") !== fields.time ||
+          t.people.length !== a.people.length ||
+          previous.some((p) => !a.people.includes(p));
+        if (t && (t.due !== a.due || (t.time || "") !== fields.time))
+          s.notices = s.notices.filter((n) => n.task !== t.id || !n.key);
         if (t) {
           const changes = ["Tarefa editada"];
           if (t.team !== a.team)
@@ -252,6 +360,18 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
           s.tasks.unshift(task);
           record(s, u, task, "Nova tarefa");
         }
+        if (relevant)
+          for (const user of a.people.filter(id => s.users[id].email))
+            (s.jobs ??= []).push({
+              id: randomUUID(),
+              user,
+              task: t?.id ?? s.tasks[0].id,
+              assigned: !previous.includes(user),
+              actor: u.id,
+              status: "pending",
+              tries: 0,
+              next: Date.now(),
+            });
         break;
       }
       case "advance": {
@@ -327,9 +447,9 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
             (a.all ? "Comunicado" : "Mensagem") + " · " + a.subject,
             { message: id },
           );
-          for (const f of docs)
-            notify(s, p, "Documento · " + f.name, { message: id });
         }
+        if (!dest.includes(u.id))
+          notify(s, u.id, "Mensagem enviada · " + a.subject, { message: id });
         audit(s, u.id, id, "Mensagem enviada · " + a.subject);
         break;
       }
@@ -406,80 +526,6 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
           "Incluir justificadas no cálculo · " + (a.count ? "sim" : "não"),
         );
         break;
-      case "team": {
-        check(admin);
-        check(
-          !s.teams.some((t) => t.toLowerCase() === a.name.toLowerCase()),
-          "Diretoria já cadastrada.",
-        );
-        if (a.previous) {
-          check(s.teams.includes(a.previous));
-          s.teams = s.teams.filter((t) => t !== a.previous);
-          for (const p of Object.values(s.users))
-            if (p.teams.includes(a.previous)) {
-              p.teams = p.teams.map((t) => (t === a.previous ? a.name : t));
-              p.override = true;
-            }
-          for (const t of [...s.tasks, ...s.meetings])
-            if (t.team === a.previous) t.team = a.name;
-        }
-        s.teams.push(a.name);
-        audit(s, u.id, u.id, "Diretoria · " + a.previous + " → " + a.name);
-        break;
-      }
-      case "create":
-      case "profile": {
-        check(admin);
-        check(
-          a.teams.every((t) => s.teams.includes(t)) &&
-            (a.role !== "DIRECTOR" || a.teams.length === 1),
-          "Confira a diretoria. Diretores devem ter uma diretoria.",
-        );
-        const fields = {
-          role: a.role,
-          teams: a.teams,
-          position: a.position,
-          duty: a.duty,
-          since: a.since,
-          override: true,
-        };
-        if (a.action === "create") {
-          check(
-            !Object.values(s.users).some(
-              (p) => p.name.toLowerCase() === a.name.toLowerCase(),
-            ),
-            "Já existe um cadastro com esse nome.",
-          );
-          const id = randomUUID();
-          const person: User = {
-            ...fields,
-            id,
-            name: a.name,
-            status: "ACTIVE",
-            local: true,
-            pending: false,
-          };
-          s.users[id] = person;
-          await issue(s, person);
-          audit(s, u.id, id, "Cadastro criado");
-        } else {
-          const p = s.users[a.id];
-          check(p && p.id !== u.id && p.id !== "root");
-          const reset =
-            p.role !== a.role ||
-            (p.role === "DIRECTOR" && p.teams.join() !== a.teams.join());
-          Object.assign(p, fields);
-          revoke(s, p.id);
-          if (reset) await issue(s, p);
-          audit(
-            s,
-            u.id,
-            p.id,
-            "Perfil atualizado · " + a.role + " · " + a.teams.join(", "),
-          );
-        }
-        break;
-      }
       case "account": {
         const p = s.users[a.id];
         check(admin && p && p.id !== u.id && p.id !== "root");
@@ -488,8 +534,6 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
           u.id,
           p.id,
           {
-            reveal: "Retirada única",
-            reset: "Senha redefinida",
             revoke: "Sessões revogadas",
             ACTIVE: "Reativação",
             SUSPENDED: "Suspensão",
@@ -498,10 +542,14 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
             " · " +
             a.reason,
         );
-        if (a.op === "reveal") return { password: reveal(p) };
+        check(a.op !== "ACTIVE" || !p.detached);
         revoke(s, p.id);
-        if (a.op === "reset") await issue(s, p);
-        else if (a.op !== "revoke") p.status = a.op;
+        if (a.op !== "revoke") {
+          p.status = a.op;
+          p.manualBlock = a.op !== "ACTIVE";
+          if (p.manualBlock)
+            s.claims = s.claims?.filter((c) => c.user !== p.id);
+        }
         break;
       }
     }

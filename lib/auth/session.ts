@@ -35,7 +35,8 @@ function options(): SessionOptions {
 }
 
 import { current, identity, Problem } from "../portal/accounts";
-import { readState, transact } from "../portal/store";
+import { freshState } from "../portal/directory";
+import { transact } from "../portal/store";
 
 export const getSession = cache(async () => {
   const session = await getIronSession<AdminSession>(
@@ -50,7 +51,7 @@ export const getSession = cache(async () => {
     )
   )
     return null;
-  const state = await readState();
+  const state = await freshState();
   try {
     return {
       sid: session.sid,
@@ -101,6 +102,7 @@ export async function destroyAdminSession() {
   if (sid)
     await transact((s) => {
       delete s.sessions[sid];
+      s.subscriptions = s.subscriptions?.filter((p) => p.sid !== sid);
     });
   session.destroy();
 }

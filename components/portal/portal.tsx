@@ -22,47 +22,50 @@ export function Portal({ section }: { section: keyof typeof screens }) {
   const [v, set] = useState<View>();
   const [error, fail] = useState("");
   const [success, done] = useState("");
-  const [password, show] = useState("");
   const [busy, working] = useState(false);
   const [target, focus] = useState("");
   const etag = useRef("");
   const pending = useRef(false);
+  const retry = useRef<{ payload: string; id: string } | null>(null);
   const viewer = useRef<string | null>(null);
   const seq = useRef(0),
     locked = useRef(false);
-  const refresh = useCallback(async () => {
-    if (pending.current) return;
-    pending.current = true;
-    const n = ++seq.current;
-    try {
-      const r = await fetch("/api/portal?section=" + section, {
-        cache: "no-store",
-        headers: etag.current ? { "If-None-Match": etag.current } : {},
-      });
-      if (r.status === 304) return;
-      if (r.status === 401) {
-        location.replace("/login");
-        return;
+  const refresh = useCallback(
+    async (force = false) => {
+      if (!force && pending.current) return;
+      pending.current = true;
+      const n = ++seq.current;
+      try {
+        const r = await fetch("/api/portal?section=" + section, {
+          cache: "no-store",
+          headers: etag.current ? { "If-None-Match": etag.current } : {},
+        });
+        if (r.status === 304) return;
+        if (r.status === 401) {
+          location.replace("/login");
+          return;
+        }
+        const data = await r.json();
+        if (n !== seq.current) return;
+        if (!r.ok) throw Error(data.error);
+        if (viewer.current && viewer.current !== data.me.id) {
+          location.reload();
+          return;
+        }
+        etag.current = r.headers.get("ETag") || "";
+        viewer.current = data.me.id;
+        set(data);
+        window.dispatchEvent(
+          new CustomEvent("portal-count", { detail: data.unread }),
+        );
+      } catch {
+        fail("Não foi possível atualizar. Tente novamente.");
+      } finally {
+        if (n === seq.current) pending.current = false;
       }
-      const data = await r.json();
-      if (n !== seq.current) return;
-      if (!r.ok) throw Error(data.error);
-      if (viewer.current && viewer.current !== data.me.id) {
-        location.reload();
-        return;
-      }
-      etag.current = r.headers.get("ETag") || "";
-      viewer.current = data.me.id;
-      set(data);
-      window.dispatchEvent(
-        new CustomEvent("portal-count", { detail: data.unread }),
-      );
-    } catch {
-      fail("Não foi possível atualizar. Tente novamente.");
-    } finally {
-      pending.current = false;
-    }
-  }, [section]);
+    },
+    [section],
+  );
   useEffect(() => {
     const load = () => {
       if (!locked.current) void refresh();
@@ -90,7 +93,20 @@ export function Portal({ section }: { section: keyof typeof screens }) {
       done("");
       try {
         const body = new FormData();
-        body.set("input", JSON.stringify(input));
+        const payload = JSON.stringify([
+          input,
+          form
+            ?.getAll("files")
+            .map((f) =>
+              typeof f === "string" ? f : [f.name, f.size, f.lastModified],
+            ),
+        ]);
+        if (retry.current?.payload !== payload)
+          retry.current = { payload, id: crypto.randomUUID() };
+        body.set(
+          "input",
+          JSON.stringify({ ...input, request: retry.current.id }),
+        );
         form?.getAll("files").forEach((f) => body.append("files", f));
         const r = await fetch("/api/portal", { method: "POST", body });
         if (r.status === 401) {
@@ -102,9 +118,12 @@ export function Portal({ section }: { section: keyof typeof screens }) {
           fail(result.error);
           return false;
         }
-        if (result.password) show(result.password);
-        else if (input.action !== "read") done("Alterações salvas.");
-        await refresh();
+        retry.current = null;
+        if (input.action !== "read") done("Alterações salvas.");
+        await refresh(true);
+        try {
+          localStorage.setItem("portal-update", String(Date.now()));
+        } catch {}
         return true;
       } catch {
         fail("Não foi possível confirmar a operação. Atualize a página.");
@@ -130,18 +149,6 @@ export function Portal({ section }: { section: keyof typeof screens }) {
             }}
           >
             Atualizar
-          </button>
-        </Modal>
-      )}
-      {password && (
-        <Modal title="Credencial de uso individual" close={() => show("")}>
-          <p>
-            Esta senha só será exibida uma vez. Entregue-a ao titular por um
-            canal privado.
-          </p>
-          <output className="box select-all text-lg">{password}</output>
-          <button className="primary" onClick={() => show("")}>
-            Fechar e ocultar
           </button>
         </Modal>
       )}

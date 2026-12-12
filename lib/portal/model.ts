@@ -13,14 +13,17 @@ export interface Person {
   local?: boolean;
 }
 export interface User extends Person {
+  email?: string;
+  signedIn?: boolean;
   hash?: string;
   delivery?: string;
   lookup?: string;
   override?: boolean;
   detached?: boolean;
+  manualBlock?: boolean;
 }
 export type EventRow = { actor: string; at: string; text: string };
-export type Attachment = { id: string; name: string };
+export type Attachment = { id: string; name: string; mime?: string };
 export const stages = [
   "A fazer",
   "Em andamento",
@@ -41,6 +44,7 @@ export interface Task {
   project: string;
   priority: (typeof priorities)[number];
   stage: (typeof stages)[number];
+  time?: string;
   due: string;
   links: string[];
   files: Attachment[];
@@ -90,7 +94,40 @@ export type Notice = {
   key?: string;
 };
 export type ProjectRef = { id: string; name: string; active: boolean };
+
+export type Claim = {
+  id: string;
+  user: string;
+  email: string;
+  hash?: string;
+  expires: number;
+  verified?: boolean;
+  reset: boolean;
+};
+export type Subscription = {
+  endpoint: string;
+  keys: { auth: string; p256dh: string };
+  user: string;
+  sid: string;
+};
+export type Job = {
+  id: string;
+  user: string;
+  next: number;
+  tries: number;
+  status: "pending" | "sent" | "failed";
+  notice?: string;
+  endpoint?: string;
+  task?: string;
+  actor?: string;
+  assigned?: boolean;
+};
 export interface State {
+  claims?: Claim[];
+  jobs?: Job[];
+  subscriptions?: Subscription[];
+  synced?: number;
+  requests?: Record<string, number>;
   rev: number;
   users: Record<string, User>;
   teams: string[];
@@ -106,6 +143,8 @@ export interface State {
   countExcused: boolean;
 }
 export interface View {
+  invitations?: Record<string, string>;
+  approvals?: { id: string; user: string; email: string }[];
   me: Person;
   people: Person[];
   names: Record<string, string>;
@@ -143,6 +182,15 @@ export function canManage(user: Person, t: Task) {
   return (
     user.role === "EXECUTIVE" ||
     (user.role === "DIRECTOR" && user.teams.includes(t.team))
+  );
+}
+export function overdue(t: Task, now = new Date()) {
+  if (!t.due || t.stage === "Concluída") return false;
+  return (
+    now.getTime() >
+    Date.parse(
+      t.due + "T" + (t.time ? t.time + ":00" : "23:59:59.999") + "-03:00",
+    )
   );
 }
 export function today() {

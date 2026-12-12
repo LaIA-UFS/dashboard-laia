@@ -29,6 +29,7 @@ export async function login(
 
   let result;
   try {
+    await (await import("@/lib/portal/directory")).freshState();
     result = await authenticate(email, password, client);
     if (!result) return { error: "E-mail ou senha inválidos." };
     await createAdminSession(result.sid, result.expires);
@@ -40,6 +41,9 @@ export async function login(
           : "Acesso temporariamente indisponível.",
     };
   }
+  const destination = String(formData.get("next") || "");
+  if (/^\/(tarefas|mensagens)\?id=[a-f0-9-]{36}$/.test(destination))
+    redirect(destination);
   redirect(result.role === "MEMBER" ? "/tarefas" : "/");
 }
 

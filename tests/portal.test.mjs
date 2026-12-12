@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID, createHmac } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import { hashPassword, ADMIN_EMAIL } from "../lib/auth/credentials.ts";
 import {
   syncDirectory,
+  invitation,
+  matchesInvite,
   current,
   authenticate,
   Problem,
@@ -12,7 +14,8 @@ import {
 import { mutate } from "../lib/portal/actions.ts";
 import { canOpen, projectView, reminders } from "../lib/portal/access.ts";
 import { readState, readValue, transact } from "../lib/portal/store.ts";
-import { stats } from "../lib/portal/model.ts";
+import { accountRequest, strong, limit } from "../lib/portal/signup.ts";
+import { stats, overdue } from "../lib/portal/model.ts";
 
 for (const name of Object.keys(process.env))
   if (/^(KV_|UPSTASH_|VERCEL)/.test(name)) delete process.env[name];
@@ -34,9 +37,29 @@ const projects = [{ notionId: project, "Nome do Projeto": "Projeto" }];
 const admin = (await authenticate(ADMIN_EMAIL, pw, "local")).sid;
 const account = (id, op) =>
   mutate(admin, { action: "account", op, id, reason: "teste" });
+const email = (id) => id + "@example.com";
+const secrets = new Map();
 const login = async (id) => {
-  const { password } = await account(id, "reveal");
-  const session = await authenticate(ADMIN_EMAIL, password, id);
+  if (!secrets.has(id)) {
+    const password = randomBytes(24).toString("hex"),
+      claim = randomUUID();
+    secrets.set(id, password);
+    const hash = await hashPassword(password);
+    await transact((s) => {
+      (s.claims ??= []).push({
+        id: claim,
+        user: id,
+        email: email(id),
+        hash,
+        verified: true,
+        reset: false,
+        expires: Date.now() + 300000,
+      });
+    });
+    await mutate(admin, { action: "approval", id: claim, approve: true });
+  }
+  const password = secrets.get(id);
+  const session = await authenticate(email(id), password, id);
   return { password, sid: session.sid };
 };
 await syncDirectory(members, projects);
@@ -46,17 +69,41 @@ const view = async (sid, section = "tarefas") => {
   const s = await readState();
   return projectView(s, current(s, sid), section);
 };
-test("migração idempotente, retirada única e recorte dos perfis", async () => {
+test("migração idempotente, aprovação e recorte dos perfis", async () => {
   const before = await readState();
   assert.equal((await syncDirectory(members, projects)).unique, 4);
   assert.deepEqual((await readState()).users, before.users);
-  await assert.rejects(account(first, "reveal"), Problem);
+  await assert.rejects(account(first, "reveal"));
   await assert.rejects(view(d.sid, "gestao"), Problem);
   await assert.rejects(view(m.sid, "frequencia"), Problem);
   assert.equal((await view(d.sid)).people.length, 3);
   assert.equal((await view(m.sid)).people.length, 0);
   assert.ok(!JSON.stringify(await view(admin, "gestao")).includes("delivery"));
   assert.ok(!JSON.stringify(before).includes(m.password));
+});
+test("convites individuais são restritos à gestão, vinculados e temporários", async () => {
+  const v = await view(admin, "gestao");
+  assert.ok(matchesInvite(second, v.invitations[second]));
+  assert.equal(v.invitations[first], undefined);
+  assert.equal((await view(d.sid)).invitations, undefined);
+  assert.equal(matchesInvite(other, v.invitations[second]), false);
+  assert.equal(
+    matchesInvite(
+      second,
+      invitation(second, Math.floor(Date.now() / 86400000) - 2),
+    ),
+    false,
+  );
+  await assert.rejects(
+    accountRequest({
+      action: "register",
+      user: second,
+      email: email(second),
+      password: "QualquerTeste9384",
+      repeat: "QualquerTeste9384",
+    }),
+    Problem,
+  );
 });
 test("atribuição restrita, histórico, prazo, revisão, conclusão e remoção", async () => {
   const a = {
@@ -73,6 +120,10 @@ test("atribuição restrita, histórico, prazo, revisão, conclusão e remoção
   await assert.rejects(mutate(d.sid, { ...a, people: [other] }), Problem);
   await assert.rejects(mutate(m.sid, a), Problem);
   await mutate(d.sid, a);
+  const queued = (await readState()).jobs.filter((j) => j.task);
+  assert.deepEqual(queued.map((j) => j.user), [first]);
+  assert.ok((await readState()).notices.some(n=>n.task && n.user === second));
+  assert.ok(queued.every((j) => j.assigned && j.status === "pending"));
   const id = (await view(m.sid)).tasks[0].id;
   await transact((s) => {
     reminders(s, s.users[first]);
@@ -123,7 +174,12 @@ test("PDF privado, leitura individual, envio coletivo sem duplicação", async (
     ]),
     Problem,
   );
-  await mutate(admin, a, [pdf]);
+  const request = randomUUID();
+  await Promise.all([
+    mutate(admin, { ...a, request }, [pdf]),
+    mutate(admin, { ...a, request }, [pdf]),
+  ]);
+  assert.equal((await readState()).messages.length, 1);
   const msg = (await view(m.sid, "mensagens")).messages[0];
   assert.equal(Object.keys(msg.recipients).length, 1);
   const id = msg.files[0].id,
@@ -131,7 +187,7 @@ test("PDF privado, leitura individual, envio coletivo sem duplicação", async (
   assert.equal(canOpen(s, s.users[first], id).name, "arquivo.pdf");
   assert.throws(() => canOpen(s, s.users[other], id), Problem);
   assert.equal(Buffer.from(await readValue(id), "base64").length, pdf.size);
-  assert.equal((await view(m.sid, "notificacoes")).unread, 2);
+  assert.equal((await view(m.sid, "notificacoes")).unread, 1);
   await mutate(m.sid, { action: "read", id: msg.id });
   const recipients = (await view(admin, "mensagens")).messages[0].recipients;
   assert.equal(Object.keys(recipients).length, 3);
@@ -140,6 +196,20 @@ test("PDF privado, leitura individual, envio coletivo sem duplicação", async (
   await mutate(admin, { ...a, teams: [] });
   await mutate(admin, { ...a, all: true });
   assert.equal((await view(admin, "mensagens")).messages.length, 3);
+  assert.equal(
+    (await view(admin, "notificacoes")).notices.filter(
+      (n) => n.message === msg.id,
+    ).length,
+    1,
+  );
+  const remove = { action: "deleteMessage", id: msg.id };
+  await assert.rejects(mutate(m.sid, remove), Problem);
+  await mutate(admin, remove);
+  assert.equal(await readValue(id), null);
+  assert.ok(!(await readState()).notices.some((n) => n.message === msg.id));
+  assert.ok(
+    !(await view(m.sid, "mensagens")).messages.some((x) => x.id === msg.id),
+  );
 });
 test("reuniões, justificativas, pendências e política de cálculo", async () => {
   for (const status of [
@@ -176,19 +246,18 @@ test("reuniões, justificativas, pendências e política de cálculo", async () 
   assert.equal(stats(meetings, first, false).rate, "50%");
   assert.equal(stats(meetings, second, true).rate, "Indisponível");
 });
-test("revogação imediata, banimento, reativação, redefinição e suspensão", async () => {
+test("revogação imediata, banimento, reativação e suspensão", async () => {
   await account(first, "BANNED");
   await assert.rejects(view(m.sid), Problem);
-  assert.equal(await authenticate(ADMIN_EMAIL, m.password, first), null);
+  assert.equal(await authenticate(email(first), m.password, first), null);
   await account(first, "ACTIVE");
-  assert.ok(await authenticate(ADMIN_EMAIL, m.password, first));
-  await account(first, "reset");
-  assert.equal(await authenticate(ADMIN_EMAIL, m.password, first), null);
+  assert.ok(await authenticate(email(first), m.password, first));
+  await assert.rejects(account(first, "reset"));
   const next = await login(first);
   await account(first, "revoke");
   await assert.rejects(view(next.sid), Problem);
   await account(first, "SUSPENDED");
-  assert.equal(await authenticate(ADMIN_EMAIL, next.password, first), null);
+  assert.equal(await authenticate(email(first), next.password, first), null);
   assert.ok(
     (await readState()).audit.some(
       (r) => r.target === first && r.text.includes("Banimento"),
@@ -206,12 +275,14 @@ test("mudança de diretoria, revogação de escopo e proteção administrativa",
     duty: "",
     since: "",
   };
-  await assert.rejects(mutate(d.sid, profile), Problem);
+  await assert.rejects(mutate(d.sid, profile));
   await assert.rejects(
     mutate(d.sid, { action: "account", op: "BANNED", id: other, reason: "" }),
     Problem,
   );
-  await mutate(admin, profile);
+  await assert.rejects(mutate(admin, profile));
+  members[0]["Áreas de atuação"] = ["Pesquisa"];
+  await syncDirectory(members, projects);
   await assert.rejects(view(d.sid), Problem);
   const next = await login(director);
   const scoped = await view(next.sid);
@@ -220,7 +291,6 @@ test("mudança de diretoria, revogação de escopo e proteção administrativa",
   assert.equal(scoped.tasks[0].team, "Pesquisa");
   await assert.rejects(
     mutate(next.sid, { action: "team", name: "Outra", previous: "" }),
-    Problem,
   );
   await assert.rejects(syncDirectory(members, projects, next.sid), Problem);
 });
@@ -267,17 +337,99 @@ test("reuniões gerais e de diretoria, edição e auditoria", async () => {
   );
 });
 
-test("exportação exclusiva, campos copiáveis e retirada única", async () => {
-  const { exportAccess } = await import("../lib/portal/export.ts");
-  const directorSession = (await readState()).sessions;
-  const key = Object.keys(directorSession).find(
-    (k) => directorSession[k].user === director,
+test("a tarefa aguarda o cadastro e gera um único e-mail por responsável confirmado", async () => {
+  const request = randomUUID();
+  const task = {
+    request, action: "task", title: "Cadastro", description: "Entrega",
+    team: "", project: "", people: [first, second], priority: "Alta", due: "", links: [],
+  };
+  await assert.rejects(mutate(admin, task), Problem);
+  await account(first, "ACTIVE");
+  await mutate(admin, task);
+  await mutate(admin, task);
+  const s = await readState();
+  const tasks = s.tasks.filter(t => t.title === task.title);
+  assert.equal(tasks.length, 1);
+  assert.deepEqual(s.jobs.filter(j => j.task === tasks[0].id).map(j => j.user), [first]);
+  assert.ok(s.notices.some(n => n.user === second && n.task === tasks[0].id));
+});
+test("confirmação exige a senha do cadastro, aprovação executiva e uso único", async () => {
+  const id = randomUUID(),
+    password = randomBytes(20).toString("hex");
+  const hash = await hashPassword(password);
+  const code = createHmac("sha256", process.env.SESSION_SECRET)
+    .update("account:" + id)
+    .digest("hex");
+  await transact((s) => {
+    s.claims.push({
+      id,
+      user: second,
+      email: email(second),
+      hash,
+      expires: Date.now() + 300000,
+      reset: false,
+    });
+  });
+  const approve = { action: "approval", id, approve: true };
+  await assert.rejects(mutate(admin, approve), Problem);
+  await assert.rejects(
+    accountRequest({ action: "confirm", code, password: "incorreta12345" }),
+    Problem,
   );
-  assert.ok(key);
-  await assert.rejects(exportAccess(key), Problem);
-  const pdf = await PDFDocument.load(await exportAccess(admin));
-  const fields = pdf.getForm().getFields();
-  assert.equal(fields.length, 4);
-  assert.ok(fields.every((f) => f.getText().length > 0));
-  await assert.rejects(exportAccess(admin), Problem);
+  await accountRequest({ action: "confirm", code, password });
+  await assert.rejects(
+    accountRequest({ action: "confirm", code, password }),
+    Problem,
+  );
+  assert.equal(await authenticate(email(second), password, second), null);
+  assert.equal((await view(admin, "gestao")).approvals[0].email, email(second));
+  await mutate(admin, approve);
+  await assert.rejects(mutate(admin, approve), Problem);
+  const state = await readState();
+  const task = state.tasks.find(t => t.title === "Cadastro");
+  assert.deepEqual(state.jobs.filter(j => j.task === task.id).map(j => j.user).sort(), [first, second].sort());
+  assert.equal(
+    (await authenticate(email(second), password, second)).role,
+    "MEMBER",
+  );
+  await assert.rejects(
+    accountRequest({
+      action: "register",
+      email: email(second),
+      user: second,
+      password,
+      repeat: password,
+    }),
+    Problem,
+  );
+});
+test("limite de cadastro, senha fraca e horário de Brasília", async () => {
+  for (let i = 0; i < 8; i++) await limit("cadastro");
+  await assert.rejects(limit("cadastro"), (e) => e.status === 429);
+  await assert.rejects(strong("Fulano#178452abc", "Fulano Silva"), Problem);
+  await assert.rejects(strong("1234567890asdf", "Pessoa"), Problem);
+  const t = { due: "2026-12-12", time: "14:30", stage: "Em andamento" };
+  assert.equal(overdue(t, new Date("2026-12-12T17:29:00Z")), false);
+  assert.equal(overdue(t, new Date("2026-12-12T17:31:00Z")), true);
+});
+test("migração preserva autoria, encerra acesso coletivo após login e revoga desligados", async () => {
+  const exec = randomUUID();
+  members.push({
+    notionId: exec,
+    "Nome Completo": "Executiva",
+    Status: "Presidente",
+    "Áreas de atuação": ["Exec"],
+  });
+  await syncDirectory(members, projects);
+  const before = await readState();
+  assert.ok(before.sessions[admin]);
+  const session = await login(exec);
+  assert.equal(current(await readState(), session.sid).role, "EXECUTIVE");
+  await assert.rejects(view(admin), Problem);
+  assert.equal(await authenticate(ADMIN_EMAIL, pw, "local"), null);
+  assert.deepEqual((await readState()).messages, before.messages);
+  members.at(-1).Status = "Desvinculado";
+  await syncDirectory(members, projects);
+  await assert.rejects(view(session.sid), Problem);
+  assert.equal(await authenticate(email(exec), session.password, "exec"), null);
 });

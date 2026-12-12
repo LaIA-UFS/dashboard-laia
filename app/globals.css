@@ -177,3 +177,5 @@ select { color-scheme: dark; }
  .app-workspace>header>div:first-child>div:last-child>p:last-child{font-size:10px}
  .dashboard-main input,.dashboard-main select,.dashboard-main textarea{font-size:16px}
 }
+
+@media (max-width:767px){.app-workspace,.app-sidebar,[role="dialog"] {padding-bottom:env(safe-area-inset-bottom)} .app-workspace{padding-top:env(safe-area-inset-top)} input,select,textarea{max-width:100%}}

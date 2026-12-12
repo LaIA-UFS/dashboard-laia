@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { identity, check } from "./accounts.ts";
+import { identity, check, invitation } from "./accounts.ts";
 import {
   canManage,
   today,
+  overdue,
   type State,
   type User,
   type Task,
@@ -24,14 +25,26 @@ export function notify(
     s.notices.some((n) => n.key === resource.key && n.user === user)
   )
     return;
+  const id = randomUUID();
   s.notices.unshift({
-    id: randomUUID(),
+    id,
     user,
     text,
     at: new Date().toISOString(),
     read: false,
     ...resource,
   });
+  for (const p of s.subscriptions ?? [])
+    if (p.user === user && s.sessions[p.sid]?.expires > Date.now())
+      (s.jobs ??= []).push({
+        id: randomUUID(),
+        user,
+        notice: id,
+        endpoint: p.endpoint,
+        next: Date.now(),
+        status: "pending",
+        tries: 0,
+      });
 }
 export function reminders(s: State, user: User) {
   const now = today();
@@ -40,10 +53,10 @@ export function reminders(s: State, user: User) {
       continue;
     const days = (Date.parse(t.due) - Date.parse(now)) / 86400000;
     if (days > 1) continue;
-    const kind = days < 0 ? "Prazo vencido" : "Prazo próximo";
+    const kind = overdue(t) ? "Prazo vencido" : "Prazo próximo";
     notify(s, user.id, kind + " · " + t.title, {
       task: t.id,
-      key: [t.id, t.due, kind].join("/"),
+      key: [t.id, t.due + (t.time || ""), kind].join("/"),
     });
   }
 }
@@ -76,7 +89,9 @@ export function projectView(s: State, user: User, section: string): View {
   const tasks = s.tasks.filter((t) => visible(user, t));
   const ids = new Set(tasks.map((t) => t.id));
   const notices = s.notices.filter(
-    (n) => n.user === user.id && (!n.task || ids.has(n.task)),
+    (n) => n.user === user.id && (!n.task || ids.has(n.task)) &&
+      (!n.message || s.messages.some(m => m.id === n.message &&
+        (admin || Object.hasOwn(m.recipients,user.id)))),
   );
   const showTasks = manage || section === "tarefas";
   const people =
@@ -123,6 +138,23 @@ export function projectView(s: State, user: User, section: string): View {
         names.add(id);
   if (admin) names.add("root");
   return {
+    invitations:
+      manage && admin
+        ? Object.fromEntries(
+            people
+              .filter(
+                (p) =>
+                  p.status === "ACTIVE" && !p.local && !s.users[p.id].detached && !s.users[p.id].email,
+              )
+              .map((p) => [p.id, invitation(p.id)]),
+          )
+        : undefined,
+    approvals:
+      manage && admin
+        ? (s.claims ?? [])
+            .filter((c) => c.verified && c.expires > Date.now() && !c.reset)
+            .map(({ id, user, email }) => ({ id, user, email }))
+        : undefined,
     me: identity(user),
     people,
     names: Object.fromEntries([...names].map((id) => [id, s.users[id].name])),

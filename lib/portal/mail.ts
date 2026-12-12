@@ -1,0 +1,91 @@
+import { createTransport } from "nodemailer";
+import { ADMIN_EMAIL } from "../auth/credentials.ts";
+export function origin() {
+  const domain = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const url = new URL(process.env.VERCEL_ENV === "production" && domain
+    ? "https://" + domain
+    : process.env.APP_URL || "http://localhost:3000");
+  if (
+    process.env.VERCEL &&
+    (url.protocol !== "https:" || process.env.VERCEL_ENV !== "production")
+  )
+    throw Error("Domínio indisponível");
+  return url.origin;
+}
+const escape = (s: string) =>
+  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+export async function deliver(
+  to: string,
+  subject: string,
+  body: string,
+  button: string,
+  path: string,
+  id: string,
+) {
+  const {
+    GOOGLE_CLIENT_ID: clientId,
+    GOOGLE_CLIENT_SECRET: clientSecret,
+    GOOGLE_REFRESH_TOKEN: refreshToken,
+  } = process.env;
+  if (!clientId || !clientSecret || !refreshToken)
+    throw Error("Google Workspace indisponível");
+  if (!/^[^\s@<>,;:"]+@[^\s@<>,;:"]+$/.test(to))
+    throw Error("Destinatário inválido");
+  const transport = createTransport({
+    streamTransport: true,
+    buffer: true,
+    newline: "windows",
+  });
+  const url = origin() + path;
+  const footer =
+    "Atenciosamente,\nLiga Acadêmica de Inteligência Artificial — LaIA";
+  const message = await transport.sendMail({
+    from: { name: "LaIAMAP", address: ADMIN_EMAIL },
+    to,
+    subject: subject.replace(/[\r\n]/g, " "),
+    messageId: "<" + id + "@" + ADMIN_EMAIL.split("@")[1] + ">",
+    text: body + "\n\n" + button + ": " + url + "\n\n" + footer,
+    html:
+      '<main style="max-width:560px;margin:auto;padding:24px;background:#151425;color:#fff;font:16px/1.6 Space Grotesk,Arial,sans-serif"><strong style="color:#b7abff">LaIAMAP</strong><p>' +
+      escape(body).replaceAll("\n", "<br>") +
+      '</p><a style="display:inline-block;background:#623edd;padding:12px 18px;border-radius:10px;color:white" href="' +
+      url +
+      '">' +
+      button +
+      "</a><p>" +
+      footer.replace("\n", "<br>") +
+      "</p></main>",
+  });
+  const auth = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000),
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+      grant_type: "refresh_token",
+    }),
+  });
+  if (!auth.ok) throw Error("Autorização do Google indisponível");
+  const token = (await auth.json()).access_token;
+  if (typeof token !== "string" || !token)
+    throw Error("Autorização do Google indisponível");
+  const response = await fetch(
+    "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+    {
+      method: "POST",
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(12000),
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ raw: message.message.toString("base64url") }),
+    },
+  );
+  if (!response.ok || !(await response.json()).id)
+    throw Error("Envio indisponível");
+}

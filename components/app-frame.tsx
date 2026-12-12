@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { Person } from "@/lib/portal/model";
+import { Install } from "./install";
 import { roles } from "@/lib/portal/model";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -179,14 +180,24 @@ export function AppFrame({
       ].includes(location.pathname)
     )
       void refresh();
-    const timer = setInterval(refresh, 30000);
+    const timer = setInterval(
+      refresh,
+      location.pathname === "/mensagens" ||
+        location.pathname === "/notificacoes"
+        ? 8000
+        : 30000,
+    );
+    window.addEventListener("storage", refresh);
+    navigator.serviceWorker?.addEventListener("message", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(timer);
+      window.removeEventListener("storage", refresh);
+      navigator.serviceWorker?.removeEventListener("message", refresh);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("portal-count", update);
     };
-  }, [user.id]);
+  }, [user.id, pathname]);
   const current = items(user).find((item) =>
     item.href === "/" ? pathname === "/" : pathname.startsWith(item.href),
   );
@@ -214,6 +225,7 @@ export function AppFrame({
         <Brand compact={collapsed} />
         <div className="flex-1 overflow-y-auto pt-3">
           <Navigation user={user} compact={collapsed} />
+          {!collapsed && <Install authenticated />}
         </div>
         <form action={logout} className="border-t border-border/40 p-2">
           <button
@@ -255,7 +267,10 @@ export function AppFrame({
                   <Menu className="size-5" />
                 </button>
               </SheetTrigger>
-              <SheetContent side="left" className="w-64 gap-0 bg-sidebar p-0">
+              <SheetContent
+                side="left"
+                className="w-64 gap-0 overflow-y-auto bg-sidebar p-0"
+              >
                 <SheetHeader className="sr-only">
                   <SheetTitle>Menu de navegação</SheetTitle>
                   <SheetDescription>
@@ -267,6 +282,7 @@ export function AppFrame({
                   user={user}
                   onNavigate={() => setMobileOpen(false)}
                 />
+                <Install authenticated />
                 <form
                   action={logout}
                   className="mt-auto border-t border-border/40 p-3"

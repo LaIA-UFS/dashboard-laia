@@ -21,7 +21,7 @@ import {
   day,
   stamp,
 } from "./common";
-import { Plus, Users } from "lucide-react";
+import { Plus } from "lucide-react";
 
 function Summary({ v, p }: { v: View; p: Person }) {
   const s = stats(v.meetings, p.id, v.countExcused);
@@ -94,16 +94,39 @@ function History({ v, p }: { v: View; p: Person }) {
     </>
   );
 }
+function AccountInvite({ code }: { code: string }) {
+  const [result, setResult] = useState("");
+  const url = new URL("/conta#invite=" + code, window.location.origin).href;
+  return (
+    <section className="box min-w-0">
+      <h2>Convite para criar conta</h2>
+      <p>Envie este link em particular ao integrante. Ele vale até o fim do próximo dia em UTC. Após a confirmação do e-mail, aprove a conta na Gestão.</p>
+      <label>
+        Link individual
+        <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
+      </label>
+      <button type="button" className="btn" onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(url);
+          setResult("Convite copiado.");
+        } catch {
+          setResult("Selecione o link acima e copie manualmente.");
+        }
+      }}>Copiar convite</button>
+      {result && <small role="status">{result}</small>}
+    </section>
+  );
+}
+
 export function Management({ v, run, target }: Props) {
   const [open, select] = useState(target),
     [search, find] = useState(""),
     [reason, set] = useState("");
   const person = v.people.find((p) => p.id === open);
-  const [selectedRole, setRole] = useState<string | undefined>();
+
   const close = () => {
     select("");
     set("");
-    setRole(undefined);
   };
   const change = (op: string, label: string) => {
     if (confirm(label + " · " + person?.name + "?"))
@@ -133,39 +156,49 @@ export function Management({ v, run, target }: Props) {
           >
             Sincronizar Notion
           </button>
-          {v.me.id === "root" && (
-            <form
-              action="/api/portal/acessos"
-              method="post"
-              onSubmit={(event) => {
-                if (
-                  !confirm(
-                    "Gerar um PDF privado com as senhas pendentes de todos os integrantes ativos? A retirada ativa esses acessos e só pode ser feita uma vez.",
-                  )
-                )
-                  event.preventDefault();
-              }}
-            >
-              <button
-                className="btn"
-                disabled={
-                  !v.people.some((p) => p.pending && p.status === "ACTIVE")
-                }
-              >
-                Baixar acessos em PDF
-              </button>
-            </form>
-          )}
-          <button className="btn" onClick={() => select("team")}>
-            <Users size={15} />
-            Diretorias
-          </button>
-          <button className="primary" onClick={() => select("create")}>
-            <Plus size={16} />
-            Novo membro
-          </button>
         </div>
       </div>
+      {Object.keys(v.invitations ?? {}).length > 0 && (
+        <section className="box">
+          <h2>Contas individuais</h2>
+          <p>Abra o perfil de quem ainda não tem conta e selecione “Copiar convite”. Confirme o endereço com a pessoa antes de aprovar o cadastro.</p>
+          {v.me.id === "root" && <small>O acesso coletivo da Executiva será encerrado quando todos os integrantes ativos da Executiva entrarem com suas contas individuais.</small>}
+        </section>
+      )}
+      {v.approvals?.map((c) => (
+        <section className="box" key={c.id}>
+          <strong>
+            {v.names[c.user]} · {c.email}
+          </strong>
+          <p>
+            Confirme a identidade e o endereço com o integrante por outro canal
+            antes de aprovar.
+          </p>
+          <div className="bar">
+            {[true, false].map((approve) => (
+              <button
+                className="btn"
+                key={String(approve)}
+                onClick={() => {
+                  if (
+                    confirm(
+                      (approve ? "Aprovar" : "Recusar") +
+                        " " +
+                        c.email +
+                        " para " +
+                        v.names[c.user] +
+                        "?",
+                    )
+                  )
+                    void run({ action: "approval", id: c.id, approve });
+                }}
+              >
+                {approve ? "Aprovar conta" : "Recusar"}
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
       <label>
         Buscar entre {v.people.length} integrantes
         <input
@@ -192,8 +225,8 @@ export function Management({ v, run, target }: Props) {
                     p.status === "ACTIVE" ? "text-violet-200" : "text-amber-300"
                   }
                 >
-                  {p.status === "ACTIVE" && p.pending
-                    ? "Retirada pendente"
+                  {v.invitations?.[p.id]
+                    ? "Cadastro pendente"
                     : statuses[p.status]}
                 </span>
               </div>
@@ -209,28 +242,7 @@ export function Management({ v, run, target }: Props) {
           </p>
         ))}
       </details>
-      {open === "team" && (
-        <Modal title="Diretorias" close={close}>
-          <Form
-            submit={async (f) => {
-              if (
-                confirm("Salvar a diretoria?") &&
-                (await run({ action: "team", ...Object.fromEntries(f) }))
-              )
-                close();
-            }}
-          >
-            <Pick
-              name="previous"
-              label="Diretoria"
-              options={v.teams}
-              empty="Cadastrar nova"
-            />
-            <Field name="name" label="Nome" required />
-          </Form>
-        </Modal>
-      )}
-      {(person || open === "create") && (
+      {person && (
         <Modal title={person?.name || "Novo membro"} close={close}>
           {person && (
             <>
@@ -242,28 +254,13 @@ export function Management({ v, run, target }: Props) {
                 Identificação · {person.id} · Ingresso{" "}
                 {person.since || "não informado"} · {person.duty}
               </small>
+              {v.invitations?.[person.id] && (
+                <AccountInvite key={person.id} code={v.invitations[person.id]} />
+              )}
               {person.id !== v.me.id && (
                 <div className="box">
                   <h2>Acesso individual</h2>
                   <div className="flex flex-wrap gap-2">
-                    {person.pending && person.status === "ACTIVE" && (
-                      <button
-                        className="primary"
-                        onClick={() =>
-                          change("reveal", "Exibir a senha uma única vez")
-                        }
-                      >
-                        Retirar senha
-                      </button>
-                    )}
-                    <button
-                      className="btn"
-                      onClick={() =>
-                        change("reset", "Redefinir senha e revogar sessões")
-                      }
-                    >
-                      Redefinir senha
-                    </button>
                     <button
                       className="btn"
                       onClick={() =>
@@ -301,70 +298,6 @@ export function Management({ v, run, target }: Props) {
               )}
               <History v={v} p={person} />
             </>
-          )}
-          {person?.id !== v.me.id && (
-            <details open={!person}>
-              <summary>
-                {person ? "Editar perfil e vínculos" : "Dados do integrante"}
-              </summary>
-              <Form
-                submit={async (f) => {
-                  if (
-                    person &&
-                    !confirm(
-                      "Salvar alterações e revogar sessões? A troca de perfil exige nova senha.",
-                    )
-                  )
-                    return;
-                  if (
-                    await run({
-                      ...Object.fromEntries(f),
-                      action: person ? "profile" : "create",
-                      id: person?.id,
-                      teams: f.getAll("teams"),
-                    })
-                  )
-                    close();
-                }}
-              >
-                {!person && (
-                  <Field name="name" label="Nome completo" required />
-                )}
-                <div className={rows}>
-                  <Field
-                    name="position"
-                    label="Cargo"
-                    value={person?.position || "Membro Efetivo"}
-                    required
-                  />
-                  <Field
-                    name="since"
-                    label="Data de ingresso"
-                    type="date"
-                    value={person?.since.split("/").reverse().join("-")}
-                  />
-                </div>
-                <Field name="duty" label="Função" value={person?.duty} />
-                <Pick
-                  name="role"
-                  required
-                  label="Perfil de acesso"
-                  options={Object.entries(roles).map(([id, name]) => ({
-                    id,
-                    name,
-                  }))}
-                  value={person?.role || "MEMBER"}
-                  onChange={setRole}
-                />
-                <Multi
-                  name="teams"
-                  required={(selectedRole ?? person?.role) === "DIRECTOR"}
-                  label="Diretorias"
-                  options={v.teams}
-                  values={person?.teams}
-                />
-              </Form>
-            </details>
           )}
         </Modal>
       )}
