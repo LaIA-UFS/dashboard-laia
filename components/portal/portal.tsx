@@ -2,17 +2,21 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { View } from "@/lib/portal/model";
 import { Modal, Empty } from "./common";
-import { Tasks } from "./tasks";
-import { Inbox, Notifications } from "./inbox";
-import { Management, Frequency } from "./management";
+import dynamic from "next/dynamic";
 import "./portal.css";
-
+const loading = () => <Empty>Carregando…</Empty>;
 const screens = {
-  tarefas: Tasks,
-  mensagens: Inbox,
-  notificacoes: Notifications,
-  gestao: Management,
-  frequencia: Frequency,
+  tarefas: dynamic(() => import("./tasks").then((m) => m.Tasks), { loading }),
+  mensagens: dynamic(() => import("./inbox").then((m) => m.Inbox), { loading }),
+  notificacoes: dynamic(() => import("./inbox").then((m) => m.Notifications), {
+    loading,
+  }),
+  gestao: dynamic(() => import("./management").then((m) => m.Management), {
+    loading,
+  }),
+  frequencia: dynamic(() => import("./management").then((m) => m.Frequency), {
+    loading,
+  }),
 };
 export function Portal({ section }: { section: keyof typeof screens }) {
   const [v, set] = useState<View>();
@@ -21,15 +25,21 @@ export function Portal({ section }: { section: keyof typeof screens }) {
   const [password, show] = useState("");
   const [busy, working] = useState(false);
   const [target, focus] = useState("");
+  const etag = useRef("");
+  const pending = useRef(false);
   const viewer = useRef<string | null>(null);
   const seq = useRef(0),
     locked = useRef(false);
   const refresh = useCallback(async () => {
+    if (pending.current) return;
+    pending.current = true;
     const n = ++seq.current;
     try {
       const r = await fetch("/api/portal?section=" + section, {
         cache: "no-store",
+        headers: etag.current ? { "If-None-Match": etag.current } : {},
       });
+      if (r.status === 304) return;
       if (r.status === 401) {
         location.replace("/login");
         return;
@@ -41,6 +51,7 @@ export function Portal({ section }: { section: keyof typeof screens }) {
         location.reload();
         return;
       }
+      etag.current = r.headers.get("ETag") || "";
       viewer.current = data.me.id;
       set(data);
       window.dispatchEvent(
@@ -48,6 +59,8 @@ export function Portal({ section }: { section: keyof typeof screens }) {
       );
     } catch {
       fail("Não foi possível atualizar. Tente novamente.");
+    } finally {
+      pending.current = false;
     }
   }, [section]);
   useEffect(() => {

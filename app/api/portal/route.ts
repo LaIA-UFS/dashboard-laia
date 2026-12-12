@@ -54,14 +54,22 @@ export async function GET(request: Request) {
     };
     const count = session.state.notices.length;
     reminders(session.state, current(session.state, session.sid));
-    if (count === session.state.notices.length)
-      return json(fetchView(session.state));
-    return json(
-      await transact((s) => {
-        reminders(s, current(s, session.sid));
-        return fetchView(s);
-      }),
-    );
+    const state =
+      count === session.state.notices.length
+        ? session.state
+        : await transact((s) => {
+            reminders(s, current(s, session.sid));
+            return s;
+          });
+    const etag = '"' + state.rev + "-" + session.user.id + "-" + section + '"';
+    const headers = {
+      "Cache-Control": "private, no-cache",
+      ETag: etag,
+      Vary: "Cookie",
+    };
+    if (request.headers.get("if-none-match") === etag)
+      return new Response(null, { status: 304, headers });
+    return Response.json(fetchView(state), { headers });
   } catch (e) {
     return failure(e);
   }

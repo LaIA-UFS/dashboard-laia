@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, useRef, type ReactNode } from "react";
 import {
   Dialog,
   DialogContent,
@@ -151,11 +151,124 @@ export function Multi({
   );
 }
 export function Upload() {
+  const input = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [error, setError] = useState("");
+  const [drag, setDrag] = useState(false);
+  function update(next: File[]) {
+    const transfer = new DataTransfer();
+    next.forEach((f) => transfer.items.add(f));
+    if (input.current) input.current.files = transfer.files;
+    setFiles(next);
+  }
+  function add(incoming: File[]) {
+    const unique = [...files];
+    for (const f of incoming)
+      if (
+        !unique.some(
+          (v) =>
+            v.name === f.name &&
+            v.size === f.size &&
+            v.lastModified === f.lastModified,
+        )
+      )
+        unique.push(f);
+    if (
+      unique.some(
+        (f) =>
+          f.type !== "application/pdf" ||
+          !f.name.toLowerCase().endsWith(".pdf"),
+      )
+    ) {
+      setError("Selecione apenas arquivos PDF.");
+      update(files);
+      return;
+    }
+    if (unique.length > 5 || unique.reduce((n, f) => n + f.size, 0) > 3000000) {
+      setError("Limite de 5 PDFs e 3 MB no total.");
+      update(files);
+      return;
+    }
+    setError("");
+    update(unique);
+  }
   return (
-    <label>
-      Documentos em PDF · até 5 arquivos e 3 MB no total
-      <input type="file" accept="application/pdf" name="files" multiple />
-    </label>
+    <fieldset>
+      <legend>Documentos em PDF · até 5 arquivos e 3 MB no total</legend>
+      <div
+        className={
+          "rounded-xl border-2 border-dashed p-4 text-center " +
+          (drag ? "border-primary bg-primary/15" : "border-border")
+        }
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDrag(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node))
+            setDrag(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDrag(false);
+          add([...e.dataTransfer.files]);
+        }}
+      >
+        <p>Arraste e solte os PDFs aqui</p>
+        <button
+          type="button"
+          className="btn mt-2"
+          onClick={() => input.current?.click()}
+        >
+          Selecionar arquivos
+        </button>
+        <input
+          ref={input}
+          type="file"
+          accept="application/pdf,.pdf"
+          name="files"
+          multiple
+          className="sr-only"
+          aria-label="Selecionar documentos PDF"
+          onChange={(e) => add([...(e.currentTarget.files || [])])}
+        />
+      </div>
+      {error && (
+        <p role="alert" className="mt-2 text-rose-300">
+          {error}
+        </p>
+      )}
+      <ul className="mt-2 space-y-2">
+        {files.map((f, i) => (
+          <li
+            className="bar rounded-lg border p-2"
+            key={f.name + f.size + f.lastModified}
+          >
+            <span className="min-w-0 break-all">
+              {f.name}{" "}
+              <small>
+                (
+                {(f.size / 1024).toLocaleString("pt-BR", {
+                  maximumFractionDigits: 0,
+                })}{" "}
+                KB)
+              </small>
+            </span>
+            <button
+              type="button"
+              className="btn shrink-0"
+              aria-label={"Remover " + f.name}
+              onClick={() => {
+                update(files.filter((_, j) => j !== i));
+                setError("");
+              }}
+            >
+              Remover
+            </button>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
   );
 }
 export function Docs({ files }: { files: Attachment[] }) {

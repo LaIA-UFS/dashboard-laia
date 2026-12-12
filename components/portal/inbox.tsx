@@ -91,10 +91,10 @@ export function Inbox({ v, run, target }: Props) {
           : Object.hasOwn(m.recipients, v.me.id))) &&
       (!unread || m.recipients[v.me.id] === null),
   );
+  const needsRead = message?.recipients[v.me.id] === null;
   useEffect(() => {
-    if (message?.recipients[v.me.id] === null)
-      void run({ action: "read", id: message.id });
-  }, [message?.id, message?.recipients, v.me.id, run]);
+    if (needsRead) void run({ action: "read", id: message.id });
+  }, [message?.id, needsRead, run]);
   return (
     <>
       <div className="bar">
