@@ -46,7 +46,7 @@ self.addEventListener("notificationclick", (e) => {
   const path = e.notification.data.path;
   e.waitUntil(
     self.clients.openWindow(
-      /^\/(tarefas|mensagens)\?id=[a-f0-9-]{36}$/.test(path)
+      /^\/(tarefas|mensagens|calendario)\?id=[a-f0-9-]{36}$/.test(path)
         ? path
         : "/notificacoes",
     ),

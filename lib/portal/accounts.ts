@@ -152,7 +152,7 @@ export async function syncDirectory(
     for (const u of Object.values(s.users)) {
       if (!u.local && u.id !== "root" && !source.has(u.id) && !u.detached) {
         u.detached = true;
-        if (u.status === "ACTIVE") u.status = "SUSPENDED";
+        if (u.status === "ACTIVE") u.status = "DETACHED";
         revoke(s, u.id);
         audit(s, actor.id, u.id, "Cadastro ausente na sincronização");
       }
@@ -194,7 +194,7 @@ export async function syncDirectory(
           role,
           since: m.Entrada || "",
           duty: "",
-          status: detached ? "SUSPENDED" : "ACTIVE",
+          status: detached ? "DETACHED" : "ACTIVE",
           pending: true,
           detached,
         };
@@ -204,14 +204,14 @@ export async function syncDirectory(
       } else {
         old.name = name;
         if (detached && !old.detached) {
-          if (old.status === "ACTIVE") old.status = "SUSPENDED";
+          if (old.status === "ACTIVE") old.status = "DETACHED";
           revoke(s, id);
           audit(s, actor.id, id, "Desvinculado no Notion");
         }
         if (
           old.detached &&
           !detached &&
-          old.status === "SUSPENDED" &&
+          (old.status === "SUSPENDED" || old.status === "DETACHED") &&
           !old.manualBlock
         )
           old.status = "ACTIVE";
@@ -240,6 +240,18 @@ export async function syncDirectory(
           old.since = m.Entrada || "";
         }
       }
+      const person = s.users[id];
+      if (m.contact !== undefined) person.contact = m.contact;
+      if (m.suspended || detached || person.sourceBlock) {
+        if (person.status !== "BANNED" && !person.manualBlock)
+          person.status = m.suspended
+            ? "SUSPENDED"
+            : detached
+              ? "DETACHED"
+              : "ACTIVE";
+        if (person.status !== "ACTIVE") revoke(s, id);
+        person.sourceBlock = !!m.suspended;
+      }
     }
     s.claims = s.claims?.filter(
       (c) => c.expires > Date.now() && s.users[c.user]?.status === "ACTIVE",
@@ -256,8 +268,19 @@ export async function syncDirectory(
         name = p["Nome do Projeto"]!;
       check(id && name);
       const existing = s.projects.find((x) => x.id === id);
-      if (existing) Object.assign(existing, { name, active: true });
-      else s.projects.push({ id, name, active: true });
+      const iso = (value: string | null) =>
+        value?.split("/").reverse().join("-") || "";
+      const fields = {
+        id,
+        name,
+        active: true,
+        start: iso(p["Data de Início"]),
+        end: iso(p["Data de Encerramento"]),
+        stage: p.Status || "",
+        participants: p.participants || [],
+      };
+      if (existing) Object.assign(existing, fields);
+      else s.projects.push(fields);
     }
     s.synced = Date.now();
     const users = Object.values(s.users).filter((u) => u.id !== "root");

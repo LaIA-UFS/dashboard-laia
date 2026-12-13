@@ -1,8 +1,8 @@
+import { calendar, scheduled } from "./calendar.ts";
 import { randomUUID } from "node:crypto";
 import { identity, check } from "./accounts.ts";
 import {
   canManage,
-  today,
   overdue,
   type State,
   type User,
@@ -18,7 +18,7 @@ export function notify(
   s: State,
   user: string,
   text: string,
-  resource: Partial<Pick<Notice, "task" | "message" | "key">>,
+  resource: Partial<Pick<Notice, "event" | "task" | "message" | "key">>,
 ) {
   if (
     resource.key &&
@@ -47,13 +47,31 @@ export function notify(
       });
 }
 export function reminders(s: State, user: User) {
-  const now = today();
+  for (const { e, key, when } of scheduled(s, user)) {
+    if (s.notices.some((n) => n.user === user.id && n.key === key)) continue;
+    notify(s, user.id, e.kind + " " + when + " · " + e.title, {
+      key,
+      ...(e.source === "task" ? { task: e.id } : { event: e.id }),
+    });
+    if (
+      (user.email || user.contact) &&
+      !s.jobs?.some((j) => j.reminder === key && j.user === user.id)
+    )
+      (s.jobs ??= []).push({
+        id: randomUUID(),
+        user: user.id,
+        reminder: key,
+        next: Date.now(),
+        tries: 0,
+        status: "pending",
+      });
+  }
   for (const t of s.tasks) {
     if (!t.due || t.stage === "Concluída" || !t.people.includes(user.id))
       continue;
-    const days = (Date.parse(t.due) - Date.parse(now)) / 86400000;
-    if (days > 1) continue;
-    const kind = overdue(t) ? "Prazo vencido" : "Prazo próximo";
+
+    if (!overdue(t)) continue;
+    const kind = "Prazo vencido";
     notify(s, user.id, kind + " · " + t.title, {
       task: t.id,
       key: [t.id, t.due + (t.time || ""), kind].join("/"),
@@ -62,6 +80,10 @@ export function reminders(s: State, user: User) {
 }
 export function canOpen(s: State, user: User, id: string) {
   const task = s.tasks.find((t) => t.files.some((f) => f.id === id));
+  const event = calendar(s, user).find(
+    (e) => !e.source && e.files.some((f) => f.id === id),
+  );
+  if (event) return event.files.find((f) => f.id === id)!;
   const message = s.messages.find((m) => m.files.some((f) => f.id === id));
   check(
     (task && visible(user, task)) ||
@@ -83,6 +105,7 @@ export function projectView(s: State, user: User, section: string): View {
       "gestao",
       "frequencia",
       "contador",
+      "calendario",
     ].includes(section),
   );
   check(admin || (!manage && section !== "frequencia"));
@@ -114,9 +137,15 @@ export function projectView(s: State, user: User, section: string): View {
         ];
       })
     : [];
+  const agenda = section === "calendario",
+    events =
+      agenda || s.notices.some((n) => n.user === user.id && n.event)
+        ? calendar(s, user)
+        : [];
   const notices = s.notices.filter(
     (n) =>
       n.user === user.id &&
+      (!n.event || events.some((e) => e.id === n.event)) &&
       (!n.task || ids.has(n.task)) &&
       (!n.message ||
         s.messages.some(
@@ -125,7 +154,7 @@ export function projectView(s: State, user: User, section: string): View {
             (admin || Object.hasOwn(m.recipients, user.id)),
         )),
   );
-  const showTasks = manage || section === "tarefas";
+  const showTasks = manage || section === "tarefas" || agenda;
   const people =
     section === "contador" ||
     section === "notificacoes" ||
@@ -164,13 +193,17 @@ export function projectView(s: State, user: User, section: string): View {
     ...people.map((p) => p.id),
     ...messages.map((m) => m.sender),
   ]);
-  if (showTasks)
+  if (showTasks && !agenda)
     for (const t of tasks)
       for (const id of [...t.people, ...t.history.map((h) => h.actor)])
         names.add(id);
+  if (agenda)
+    for (const e of events)
+      for (const id of [e.creator, ...e.people]) if (s.users[id]) names.add(id);
   if (admin) names.add("root");
   return {
     approvals: admin && section === "notificacoes" ? approvals : undefined,
+    events: agenda ? events : undefined,
     me: identity(user),
     people,
     names: Object.fromEntries([...names].map((id) => [id, s.users[id].name])),
@@ -180,15 +213,21 @@ export function projectView(s: State, user: User, section: string): View {
         ? [...new Set(tasks.map((t) => t.team).filter(Boolean))]
         : user.teams,
     projects: showTasks
-      ? s.projects.filter(
-          (p) => !member || tasks.some((t) => t.project === p.id),
-        )
+      ? s.projects
+          .filter(
+            (p) =>
+              !member ||
+              tasks.some((t) => t.project === p.id) ||
+              events.some((e) => e.project === p.id),
+          )
+          .map(({ id, name, active }) => ({ id, name, active }))
       : [],
-    tasks: showTasks
-      ? manage
-        ? tasks
-        : tasks.map((t) => ({ ...t, previousPeople: undefined }))
-      : [],
+    tasks:
+      showTasks && !agenda
+        ? manage
+          ? tasks
+          : tasks.map((t) => ({ ...t, previousPeople: undefined }))
+        : [],
     messages,
     notices: section === "notificacoes" ? notices : [],
     unread:

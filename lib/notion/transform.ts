@@ -87,7 +87,7 @@ export function buildNotionDatabase(
       "Data de Encerramento": date(row["date:Data de Encerramento:start"]),
       Status: text(row.Status),
       Prioridade: text(row.Prioridade),
-      Time: team,
+      Time: team, participants: [...new Set([...list(row.Time),...list(row["Responsável"])].map(notionId))],
       "Documentação": text(row["Documentação"]),
       "Link para o repositório": text(row["Link para o repositório"]),
       Progresso: number(row.Progresso),
@@ -111,7 +111,7 @@ export function buildNotionDatabase(
       Techs: list(row.Techs),
       "Período": number(row["Período"]),
       "Áreas de interesse": list(row["Áreas de interesse"]),
-      Disponibilidade: text(row.Disponibilidade),
+      Disponibilidade: text(row["Disponibilidade semanal"])??text(row.Disponibilidade),
       Carreira: list(row.Carreira),
       Maturidade: text(row.Maturidade),
       Curso: text(row.Curso),
@@ -128,7 +128,7 @@ export function buildNotionDatabase(
       "Aniversário": date(row["date:Aniversário:start"]),
       Status: text(row.Status),
       notionId: id,
-      Cadastro: text(row.Cadastro),
+      suspended: row.Suspenso === true, Cadastro: text(row.Cadastro),
       notionUrl: row.url,
     };
   });

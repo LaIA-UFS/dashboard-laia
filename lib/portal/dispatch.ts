@@ -1,3 +1,4 @@
+import { scheduled, reminderMail } from "./calendar.ts";
 import { ADMIN_EMAIL } from "../auth/credentials.ts";
 import { sendNotification } from "web-push";
 import { transact, readState } from "./store.ts";
@@ -8,7 +9,12 @@ import type { State, Job } from "./model.ts";
 async function send(s: State, j: Job) {
   const u = s.users[j.user];
   if (!u || u.detached || u.status !== "ACTIVE") return "failed";
-  if (j.notice) {
+  if (j.reminder) {
+    const mail = reminderMail(s, u, j.reminder),
+      to = u.email || u.contact;
+    if (!mail || !to) return "failed";
+    await deliver(to, mail.subject, mail.body, mail.button, mail.path, j.id);
+  } else if (j.notice) {
     const n = s.notices.find(
       (n) => n.id === j.notice && n.user === u.id && !n.read,
     );
@@ -22,6 +28,9 @@ async function send(s: State, j: Job) {
     if (
       !sub ||
       !n ||
+      (n.key &&
+        /^.+\/\d{4}-\d\d-\d\d\/\d{4}-\d\d-\d\d$/.test(n.key) &&
+        !scheduled(s, u).some((x) => x.key === n.key)) ||
       (n.task && !s.tasks.some((t) => t.id === n.task && visible(u, t))) ||
       (n.message &&
         !s.messages.some(
@@ -31,9 +40,11 @@ async function send(s: State, j: Job) {
         ))
     )
       return "failed";
-    const path = n.task
-      ? "/tarefas?id=" + n.task
-      : "/mensagens?id=" + n.message;
+    const path = n.event
+      ? "/calendario?id=" + n.event
+      : n.task
+        ? "/tarefas?id=" + n.task
+        : "/mensagens?id=" + n.message;
     await sendNotification(
       { endpoint: sub.endpoint, keys: sub.keys },
       JSON.stringify({ id: n.id, path }),
@@ -98,9 +109,10 @@ async function batch() {
     return jobs;
   });
   if (!due.length) return 0;
-  const state = await readState();
+
   const results = new Map<string, { status: Job["status"]; gone?: boolean }>();
-  for (let i = 0; i < due.length; i += 4)
+  for (let i = 0; i < due.length; i += 4) {
+    const state = await readState();
     await Promise.all(
       due.slice(i, i + 4).map(async (j) => {
         try {
@@ -118,6 +130,7 @@ async function batch() {
         }
       }),
     );
+  }
   await transact((s) => {
     for (const j of s.jobs ?? []) {
       const r = results.get(j.id);
@@ -127,6 +140,7 @@ async function batch() {
           (x) => x.endpoint !== j.endpoint,
         );
       j.status = r.status;
+      if (j.status === "sent") j.sentAt = new Date().toISOString();
       j.next = Date.now() + 60000 * 2 ** (j.tries - 1);
       if (j.status !== "pending") delete j.endpoint;
     }
@@ -137,5 +151,5 @@ async function batch() {
   return due.length;
 }
 export async function dispatch() {
-  for (let i = 0; i < 8; i++) if ((await batch()) < 12) break;
+  for (let i = 0; i < 30; i++) if ((await batch()) < 12) break;
 }

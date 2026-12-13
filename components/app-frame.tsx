@@ -17,7 +17,7 @@ import {
   Users,
   FolderOpen,
   Network,
-  ClipboardList,
+  UserRound,
   PanelLeftClose,
   PanelLeftOpen,
   Menu,
@@ -40,6 +40,8 @@ function items(user: Person) {
       label: user.role === "MEMBER" ? "Minhas Tarefas" : "Tarefas",
       icon: ListChecks,
     },
+    { href: "/calendario", label: "Calendário", icon: CalendarDays },
+    { href: "/perfil", label: "Meu perfil", icon: UserRound },
     { href: "/notificacoes", label: "Notificações", icon: Bell },
     { href: "/mensagens", label: "Mensagens", icon: Mail },
     ...(user.role === "MEMBER"
@@ -54,7 +56,6 @@ function items(user: Person) {
       ? [
           { href: "/gestao", label: "Gestão de membros", icon: UserCog },
           { href: "/frequencia", label: "Frequência", icon: CalendarDays },
-          { href: "/formularios", label: "Formulários", icon: ClipboardList },
         ]
       : []),
   ].sort((a, b) => Number(b.href === "/") - Number(a.href === "/"));
@@ -139,6 +140,7 @@ export function AppFrame({
       if (
         [
           "/tarefas",
+          "/calendario",
           "/mensagens",
           "/notificacoes",
           "/gestao",
@@ -173,6 +175,7 @@ export function AppFrame({
     if (
       ![
         "/tarefas",
+        "/calendario",
         "/mensagens",
         "/notificacoes",
         "/gestao",

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export function proxy(request: NextRequest) {
   if (
-    ["/api/formularios/resposta", "/api/conta", "/api/entregas"].includes(
+    ["/api/entregas/retry", "/api/conta", "/api/entregas"].includes(
       request.nextUrl.pathname,
     )
   )
@@ -35,7 +35,8 @@ export const config = {
     "/projetos/:path*",
     "/organograma/:path*",
     "/membros/:path*",
-    "/formularios/:path*",
+    "/perfil/:path*",
+    "/calendario/:path*",
     "/api/:path*",
   ],
 };

@@ -52,6 +52,7 @@ export function pageToRow(page: NotionPage): NotionRow {
       if (value !== undefined) row[name] = value;
     }
   }
+  if (page.properties.Email?.type==="email") Object.defineProperty(row,"contact",{value:page.properties.Email.email});
   return row;
 }
 

@@ -3,7 +3,8 @@ import { z } from "zod";
 import { PDFDocument } from "pdf-lib";
 import { audit, check, current, Problem, revoke } from "./accounts.ts";
 import { transact } from "./store.ts";
-import { notify, visible } from "./access.ts";
+import { manages } from "./calendar.ts";
+import { notify, visible, reminders } from "./access.ts";
 import {
   attendance,
   priorities,
@@ -27,7 +28,39 @@ const teams = z
   .max(50)
   .transform((v) => [...new Set(v)]);
 const date = z.string().date();
+const advance = z.coerce.number().int().min(0).max(30).default(0);
+const instant = z
+  .string()
+  .regex(/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/)
+  .refine((s) => date.safeParse(s.slice(0, 10)).success);
 const schema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("deleteEvent"), id }),
+  z.object({
+    action: z.literal("event"),
+    id: id.optional(),
+    title,
+    description: text,
+    kind: z.enum(["Evento", "Reunião", "Atividade"]),
+    team: team.min(1),
+    project: z.union([id, z.literal("")]),
+    start: instant,
+    end: instant,
+    place: text,
+    link: z.union([
+      z.literal(""),
+      z
+        .string()
+        .url()
+        .max(1024)
+        .regex(/^https?:\/\//i),
+    ]),
+    notes: text,
+    people: ids,
+    groups: teams,
+    all: z.boolean(),
+    advance,
+    remove: ids.default([]),
+  }),
   z.object({ action: z.literal("deleteMessage"), id }),
   z.object({ action: z.literal("approval"), id, approve: z.boolean() }),
   z.object({
@@ -49,6 +82,7 @@ const schema = z.discriminatedUnion("action", [
     time: z
       .union([z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), z.literal("")])
       .optional(),
+    advance,
     due: z.union([date, z.literal("")]),
     links: z
       .array(
@@ -202,8 +236,16 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
           (p) => list.includes(p.id) || p.teams.some((t) => groups.includes(t)),
         )
         .map((p) => p.id);
-    check(!files.length || a.action === "task" || a.action === "send");
-    if (request && (a.action === "send" || a.action === "task")) {
+    check(
+      !files.length ||
+        a.action === "event" ||
+        a.action === "task" ||
+        a.action === "send",
+    );
+    if (
+      request &&
+      (a.action === "event" || a.action === "send" || a.action === "task")
+    ) {
       const key = u.id + "/" + request;
       if (s.requests?.[key]) return { ok: true };
       s.requests = Object.fromEntries(
@@ -214,6 +256,66 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
       s.requests[key] = Date.now();
     }
     switch (a.action) {
+      case "event":
+      case "deleteEvent": {
+        const old = s.events?.find((e) => e.id === a.id);
+        check(
+          u.role !== "MEMBER" &&
+            (!a.id ||
+              (old &&
+                manages(u, old) &&
+                (admin ||
+                  old.people.every((k) =>
+                    s.users[k]?.teams.includes(old.team),
+                  )))),
+        );
+        if (a.action === "deleteEvent") {
+          check(old);
+          s.events = s.events?.filter((e) => e.id !== a.id);
+          for (const f of old.files) blobs[f.id] = null;
+          s.notices = s.notices.filter((n) => n.event !== old.id);
+          audit(s, u.id, a.id, "Evento excluído");
+          break;
+        }
+        const { action, id, remove, ...input } = a;
+        check(
+          action === "event" &&
+            s.teams.includes(a.team) &&
+            a.groups.every((g) => s.teams.includes(g)),
+        );
+        check(a.start < a.end, "O término deve ser posterior ao início.");
+        check(
+          !a.project ||
+            s.projects.some(
+              (p) => p.id === a.project && (p.active || old?.project === p.id),
+            ),
+        );
+        check(
+          a.all || grouped(a.people, a.groups).length,
+          "Escolha ao menos um participante ou uma diretoria.",
+        );
+        check(!a.people.length || valid(a.people));
+        const e = {
+          ...input,
+          id: id || randomUUID(),
+          creator: old?.creator || u.id,
+          files: [
+            ...(old?.files || []).filter((f) => !remove.includes(f.id)),
+            ...(await attachments(files, blobs)),
+          ],
+        };
+        check(
+          manages(u, e) &&
+            (admin || e.people.every((k) => s.users[k].teams.includes(e.team))),
+        );
+        for (const f of old?.files || [])
+          if (remove.includes(f.id)) blobs[f.id] = null;
+        if (old && old.start !== e.start)
+          s.notices = s.notices.filter((n) => n.event !== e.id);
+        s.events = [e, ...(s.events || []).filter((x) => x.id !== id)];
+        audit(s, u.id, e.id, old ? "Evento atualizado" : "Evento criado");
+        break;
+      }
       case "approval": {
         const c = s.claims?.find(
           (c) =>
@@ -235,7 +337,13 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
             !p.email,
         );
         if (a.approve) {
-          check(!Object.values(s.users).some((x) => x.email === c.email));
+          check(
+            !Object.values(s.users).some(
+              (x) =>
+                x.email === c.email ||
+                (x.change?.email === c.email && x.change.until > Date.now()),
+            ),
+          );
           revoke(s, p.id);
           p.email = c.email;
           p.hash = c.hash;
@@ -322,6 +430,7 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
           team: a.team,
           project: a.project,
           priority: a.priority,
+          advance: a.advance,
           due: a.due,
           time: a.due ? a.time || "" : "",
           links: a.links,
@@ -559,7 +668,13 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
         break;
       case "account": {
         const p = s.users[a.id];
-        check(admin && p && p.id !== u.id && p.id !== "root");
+        check(
+          admin &&
+            p &&
+            p.id !== u.id &&
+            p.id !== "root" &&
+            (!p.detached || a.op === "revoke"),
+        );
         audit(
           s,
           u.id,
@@ -573,7 +688,7 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
             " · " +
             a.reason,
         );
-        check(a.op !== "ACTIVE" || !p.detached);
+        check(a.op !== "ACTIVE" || (!p.detached && !p.sourceBlock));
         revoke(s, p.id);
         if (a.op !== "revoke") {
           p.status = a.op;
@@ -584,6 +699,8 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
         break;
       }
     }
+    if (["task", "meeting", "event", "advance"].includes(a.action))
+      for (const person of active) reminders(s, person);
     return { ok: true };
   });
 }

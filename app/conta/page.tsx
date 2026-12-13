@@ -49,6 +49,9 @@ function AccountForm({ url }: { url: string }) {
           ? "recover"
           : "register";
   const code = action ? params.get(action) : null;
+  const [query, search] = useState("");
+  const clean = (s: string) =>
+    s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
   const [password, type] = useState(""),
     [people, setPeople] = useState<string[]>([]),
     [directoryLoading, setDirectoryLoading] = useState(action === "register"),
@@ -130,13 +133,21 @@ function AccountForm({ url }: { url: string }) {
               {action === "register" && (
                 <>
                   <p className="text-sm text-muted-foreground">
-                    Preencha seus dados e confirme seu e-mail. A Diretoria
-                    Executiva vai analisar sua solicitação.
+                    Selecione seu nome e confirme o e-mail cadastrado na liga. A
+                    Diretoria Executiva vai analisar sua solicitação.
                   </p>
+                  <Input
+                    type="search"
+                    aria-label="Buscar integrante"
+                    placeholder="Buscar por nome ou sobrenome"
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                  />
                   <label>
                     Nome completo
                     <Required />
                     <select
+                      key={query}
                       name="name"
                       required
                       disabled={directoryLoading || !people.length}
@@ -148,11 +159,13 @@ function AccountForm({ url }: { url: string }) {
                           ? "Carregando integrantes…"
                           : "Selecione seu nome"}
                       </option>
-                      {people.map((name) => (
-                        <option key={name} value={name}>
-                          {name}
-                        </option>
-                      ))}
+                      {people
+                        .filter((n) => clean(n).includes(clean(query)))
+                        .map((name) => (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        ))}
                     </select>
                   </label>
                 </>

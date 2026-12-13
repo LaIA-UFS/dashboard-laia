@@ -26,9 +26,7 @@ export async function accountDirectory() {
         eligible(u) &&
         !state.claims?.some(
           (claim) =>
-            claim.user === u.id &&
-            !claim.reset &&
-            claim.expires > Date.now(),
+            claim.user === u.id && !claim.reset && claim.expires > Date.now(),
         ),
     )
     .map((u) => u.name)
@@ -175,10 +173,14 @@ export async function accountRequest(input: unknown) {
   if (reset && candidates.length !== 1) return generic;
   check(
     candidates.length === 1,
-    "Confira o nome completo cadastrado no Notion. Se já tiver conta, use a recuperação de senha.",
+    "Selecione seu nome na lista. Se já tiver conta, use a recuperação de senha.",
   );
   const u = candidates[0];
   if (!reset) {
+    check(
+      !u.contact || u.contact === email,
+      "Use o e-mail cadastrado na liga. Se necessário, solicite a atualização à Diretoria Executiva.",
+    );
     check(password && password === repeat, "As senhas não coincidem.");
     await strong(password, u.name);
   }
@@ -192,7 +194,12 @@ export async function accountRequest(input: unknown) {
         ? p.email === email
         : eligible(p) &&
             p.name === u.name &&
-            !Object.values(s.users).some((x) => x.email === email) &&
+            (!p.contact || p.contact === email) &&
+            !Object.values(s.users).some(
+              (x) =>
+                x.email === email ||
+                (x.change?.email === email && x.change.until > Date.now()),
+            ) &&
             !s.claims.some(
               (x) => !x.reset && (x.email === email || x.user === p.id),
             ),

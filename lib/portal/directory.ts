@@ -2,7 +2,7 @@ import { readState } from "./store";
 import { syncDirectory } from "./accounts";
 import { getNotionConfig } from "../notion/config";
 import { fetchNotionRows } from "../notion/client";
-import { buildNotionDatabase } from "../notion/transform";
+import { notionId, buildNotionDatabase } from "../notion/transform";
 
 let updating: Promise<void> | undefined;
 export async function freshState() {
@@ -20,7 +20,18 @@ export async function freshState() {
       membersDataSourceId: cfg.members,
       projectsDataSourceId: cfg.projects,
     });
-    await syncDirectory(data.membros, data.projetos);
+    const contacts = new Map(
+      rows.members.map((r) => [notionId(r.url), r.contact]),
+    );
+    await syncDirectory(
+      data.membros.map((m) => ({
+        ...m,
+        contact: String(contacts.get(m.notionId!) || "")
+          .trim()
+          .toLowerCase(),
+      })),
+      data.projetos,
+    );
   })().finally(() => {
     updating = undefined;
   });

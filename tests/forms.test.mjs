@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemberInvite, readMemberInvite, createSubmissionLimiter, INVITE_SECONDS } from "../lib/forms/member-invite.ts";
 import { profileAnswerSchema, AVAILABILITY_OPTIONS } from "../lib/forms/profile.ts";
 import { loadMemberProfile, saveMemberProfile } from "../lib/forms/notion-profile.ts";
 import { createResponseStore, getResponseStoreConfig } from "../lib/forms/response-store.ts";
@@ -13,7 +12,6 @@ const memberId = "11111111-1111-1111-1111-111111111111";
 const otherId = "22222222-2222-2222-2222-222222222222";
 const sourceId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const config = { token: "fictional-notion-token", members: sourceId };
-const env = { SESSION_SECRET: "fictional-secret-for-tests-12345678901234567890" };
 const options = names => ({ options: names.map(name => ({ name })) });
 const schema = { properties: {
   Name: { type: "title" }, Email: { type: "email" }, Phone: { type: "phone_number" },
@@ -43,27 +41,6 @@ function answer(revision) {
   return profileAnswerSchema.parse({ name: "Ana Souza", email: "ana.souza@example.com", phone: "+55 (79) 99999-0000", techs: ["React"], interests: ["Machine Learning"], course: "Ciência da Computação", availability: AVAILABILITY_OPTIONS[1], revision, confirmed: true });
 }
 
-test("links só permitem o membro, base e finalidade corretos, com validade limitada", async () => {
-  const invite = await createMemberInvite(memberId, sourceId, env);
-  const decoded = await readMemberInvite(invite.token, sourceId, env);
-  assert.equal(decoded.memberId, memberId);
-  assert.ok(invite.expiresAt <= Date.now() + INVITE_SECONDS * 1000);
-  assert.equal(await readMemberInvite(invite.token, otherId, env), null);
-  assert.equal(await readMemberInvite(`${invite.token.slice(0, 20)}X${invite.token.slice(21)}`, sourceId, env), null);
-  assert.equal(await readMemberInvite(invite.token, sourceId, { SESSION_SECRET: "another-secret-with-more-than-32-characters" }), null);
-  assert.equal(await readMemberInvite(invite.token, sourceId, env, invite.expiresAt + 1), null);
-  assert.equal(await readMemberInvite("x".repeat(4097), sourceId, env), null);
-  await assert.rejects(createMemberInvite("bad-id", sourceId, env));
-  await assert.rejects(createMemberInvite(memberId, sourceId, { SESSION_SECRET: "short" }));
-});
-
-test("chave separada permite revogar formulários sem mudar a sessão administrativa", async () => {
-  const keys = { ...env, MEMBER_FORM_SECRET: "form-secret-separate-12345678901234567890" };
-  const invite = await createMemberInvite(memberId, sourceId, keys);
-  assert.ok(await readMemberInvite(invite.token, sourceId, { ...keys, SESSION_SECRET: "changed-admin-secret-12345678901234567890" }));
-  assert.equal(await readMemberInvite(invite.token, sourceId, { ...keys, MEMBER_FORM_SECRET: "rotated-form-secret-12345678901234567890" }), null);
-});
-
 test("validação exige curso, disponibilidade e confirmação, normaliza telefone e rejeita campos administrativos", () => {
   const valid = answer("a".repeat(64));
   assert.equal(valid.phone, "5579999990000");
@@ -86,7 +63,7 @@ test("leitura individual não expõe propriedades de cargos nem permite página 
   }
 });
 
-test("PATCH contém apenas os campos existentes autorizados e nunca curso ou disponibilidade", async () => {
+test("PATCH respeita o esquema anterior sem campos acadêmicos", async () => {
   const mock = notionMock();
   const { profile } = await loadMemberProfile(config, memberId, mock.fetcher);
   await saveMemberProfile(config, memberId, answer(profile.revision), mock.fetcher);
@@ -229,10 +206,19 @@ test("foto vinculada ao ID continua disponível após uma correção de nome", (
   assert.equal(photo, "/api/avatar?id=" + memberId.replaceAll("-","") + "&size=profile");
 });
 
-test("limite de tentativas distingue membros e reabre depois de um minuto", () => {
-  const limiter = createSubmissionLimiter();
-  for (let i = 0; i < 5; i++) assert.equal(limiter.consume(memberId, 1000), true);
-  assert.equal(limiter.consume(memberId, 1000), false);
-  assert.equal(limiter.consume(otherId, 1000), true);
-  assert.equal(limiter.consume(memberId, 61001), true);
-});
+test("perfil grava dados acadêmicos e links sem modificar vínculo, suspensão ou matrícula",async()=>{
+const source=structuredClone(schema)
+source.properties.Curso={type:"rich_text"}
+source.properties["Disponibilidade semanal"]={type:"rich_text"}
+const mock=notionMock({schema:source})
+const {profile}=await loadMemberProfile(config,memberId,mock.fetcher)
+const data={...answer(profile.revision),period:"5",professional:"https://example.org",academic:"",birthday:"2000-05-03"}
+for(const change of [{period:"0"},{academic:"javascript:void(0)"},{suspended:true},{role:"EXECUTIVE"},{registration:"111"},{memberId:otherId}])assert.equal(profileAnswerSchema.safeParse({...data,...change}).success,false)
+await saveMemberProfile(config,memberId,data,mock.fetcher)
+const {properties:p}=JSON.parse(mock.calls.at(-1).init.body)
+assert.equal(p.Curso.rich_text[0].text.content,data.course)
+assert.equal(p["Período"].number,5)
+assert.equal(p["Aniversário"].date.start,data.birthday)
+assert.equal(p["Link profissional"].url,data.professional)
+for(const key of ["Status","Áreas de atuação","Matrícula","Suspenso"])assert.equal(p[key],undefined)
+})

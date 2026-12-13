@@ -139,7 +139,7 @@ async function save(s: State, files: Blobs) {
     }
     for (let i = 0; i < pairs.length; i += 2)
       conn
-        .prepare("INSERT INTO portal VALUES(?,?)")
+        .prepare("INSERT OR REPLACE INTO portal VALUES(?,?)")
         .run(pairs[i], pairs[i + 1]);
     for (const k of remove)
       conn.prepare("DELETE FROM portal WHERE id=?").run(k);

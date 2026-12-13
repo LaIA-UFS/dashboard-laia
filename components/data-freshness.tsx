@@ -47,7 +47,7 @@ export function DataFreshness({ source }: { source: DashboardData["source"] }) {
       <span className="inline-flex flex-wrap items-center gap-2">
         <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
         {source.mode === "live" ? "Notion conectado" : "Última sincronização do Notion"} · {updated}
-        {source.formsStatus === "unavailable" ? <span role="status" className="text-amber-200">Curso e disponibilidade do formulário estão temporariamente indisponíveis.</span> : null}
+        {source.formsStatus === "unavailable" ? <span role="status" className="text-amber-200">Curso e disponibilidade do perfil estão temporariamente indisponíveis.</span> : null}
         <button type="button" disabled={isPending} onClick={() => startTransition(async () => { await refreshNotionData(); router.refresh(); })} className="rounded px-2 py-1 text-violet-300 hover:bg-secondary disabled:opacity-50">{isPending ? "Atualizando…" : "Atualizar"}</button>
       </span>
     </div>

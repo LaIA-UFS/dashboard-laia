@@ -4,7 +4,7 @@ import type { DashboardResponse } from "./response-store";
 export function applyDashboardResponses<T extends { membros: RawMember[]; analises?: RawDashboardAnalyses }>(database: T, responses: Map<string, DashboardResponse>): T {
   const membros = database.membros.map(member => {
     const answer = responses.get(member.notionId?.replaceAll("-", "").toLowerCase() ?? "");
-    return answer ? { ...member, Curso: answer.course, Disponibilidade: answer.availability, "Data de Resposta": answer.submittedAt } : member;
+    return answer ? { ...member, Curso: member.Curso||answer.course, Disponibilidade: member.Disponibilidade||answer.availability, "Data de Resposta": answer.submittedAt } : member;
   });
   function counts(field: "Curso" | "Disponibilidade") {
     const values = new Map<string, number>();

@@ -1,5 +1,5 @@
 export type Role = "EXECUTIVE" | "DIRECTOR" | "MEMBER";
-export type Status = "ACTIVE" | "BANNED" | "SUSPENDED";
+export type Status = "ACTIVE" | "BANNED" | "SUSPENDED" | "DETACHED";
 export interface Person {
   id: string;
   name: string;
@@ -13,6 +13,9 @@ export interface Person {
   local?: boolean;
 }
 export interface User extends Person {
+  change?: { email: string; hash: string; until: number; tries: number };
+  contact?: string;
+  sourceBlock?: boolean;
   email?: string;
   signedIn?: boolean;
   hash?: string;
@@ -45,6 +48,7 @@ export interface Task {
   priority: (typeof priorities)[number];
   stage: (typeof stages)[number];
   time?: string;
+  advance?: number;
   due: string;
   links: string[];
   files: Attachment[];
@@ -83,7 +87,29 @@ export interface Meeting {
   notes: string;
   records: Record<string, RecordRow>;
 }
+export type CalendarEvent = {
+  id: string;
+  creator: string;
+  title: string;
+  description: string;
+  kind: string;
+  team: string;
+  project: string;
+  start: string;
+  end: string;
+  place: string;
+  link: string;
+  notes: string;
+  people: string[];
+  groups: string[];
+  all: boolean;
+  advance: number;
+  files: Attachment[];
+  source?: "meeting" | "project" | "task";
+  stage?: string;
+};
 export type Notice = {
+  event?: string;
   id: string;
   user: string;
   at: string;
@@ -93,7 +119,15 @@ export type Notice = {
   message?: string;
   key?: string;
 };
-export type ProjectRef = { id: string; name: string; active: boolean };
+export type ProjectRef = {
+  id: string;
+  name: string;
+  active: boolean;
+  start?: string;
+  end?: string;
+  participants?: string[];
+  stage?: string;
+};
 
 export type Claim = {
   id: string;
@@ -121,6 +155,8 @@ export type Job = {
   endpoint?: string;
   task?: string;
   actor?: string;
+  reminder?: string;
+  sentAt?: string;
   assigned?: boolean;
 };
 export interface State {
@@ -139,6 +175,7 @@ export interface State {
   tasks: Task[];
   messages: Message[];
   notices: Notice[];
+  events?: CalendarEvent[];
   meetings: Meeting[];
   audit: (EventRow & { target: string })[];
   countExcused: boolean;
@@ -159,6 +196,7 @@ export interface View {
   tasks: Task[];
   messages: Message[];
   notices: Notice[];
+  events?: CalendarEvent[];
   meetings: Meeting[];
   audit: State["audit"];
   countExcused: boolean;
@@ -201,7 +239,7 @@ export function overdue(t: Task, now = new Date()) {
 }
 export function today() {
   return new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "America/Sao_Paulo",
+    timeZone: "America/Maceio",
   }).format(new Date());
 }
 export const roles = {
@@ -210,6 +248,7 @@ export const roles = {
   MEMBER: "Membro",
 };
 export const statuses = {
+  DETACHED: "Desvinculado",
   ACTIVE: "Ativo",
   SUSPENDED: "Suspenso",
   BANNED: "Banido",

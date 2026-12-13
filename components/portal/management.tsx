@@ -221,7 +221,10 @@ export function Management({ v, run, target }: Props) {
                       SUSPENDED: "Suspender",
                       BANNED: "Banir",
                     })
-                      .filter(([k]) => k !== person.status)
+                      .filter(
+                        ([k]) =>
+                          k !== person.status && person.status !== "DETACHED",
+                      )
                       .map(([k, label]) => (
                         <button
                           key={k}

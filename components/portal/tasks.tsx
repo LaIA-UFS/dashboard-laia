@@ -261,6 +261,12 @@ export function Tasks({ v, run, target }: Props) {
               />
               <Field type="date" label="Prazo" name="due" value={task?.due} />
               <Field
+                type="number"
+                label="Lembrete extra em dias antes do prazo (0 a 30)"
+                name="advance"
+                value={String(task?.advance || 0)}
+              />
+              <Field
                 type="time"
                 label="Horário de entrega (Brasília)"
                 name="time"

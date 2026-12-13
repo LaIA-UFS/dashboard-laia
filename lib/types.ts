@@ -2,6 +2,7 @@ export type RawListField = string | string[] | null;
 export type RawTextField = string | string[] | null;
 
 export interface RawMember {
+  suspended?: boolean; contact?: string;
   Cadastro?: string | null;
   notionId?: string;
   notionUrl?: string;
@@ -35,6 +36,7 @@ export interface RawMember {
 }
 
 export interface RawProject {
+  participants?: string[];
   notionId?: string;
   notionUrl?: string;
   "Documentação"?: string | null;

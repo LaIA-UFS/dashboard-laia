@@ -97,7 +97,12 @@ export async function POST(request: Request) {
       return json(await syncDirectory(db.membros, db.projetos, session.sid));
     }
     const result = await mutate(session.sid, input, files);
-    if (["task", "send", "advance", "approval"].includes(input.action)) after(dispatch);
+    if (
+      ["meeting", "event", "task", "send", "advance", "approval"].includes(
+        input.action,
+      )
+    )
+      after(dispatch);
     return json(result);
   } catch (e) {
     return failure(e);

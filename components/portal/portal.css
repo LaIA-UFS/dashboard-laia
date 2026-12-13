@@ -3,6 +3,22 @@
   overflow-wrap: anywhere;
   color-scheme: dark;
 }
+.portal .agenda-row {
+  display: grid;
+  gap: 4px;
+  background: var(--secondary);
+  padding: 12px;
+  border-radius: 10px;
+  border-left: 3px solid;
+  text-align: left;
+  transition: background 0.18s;
+}
+.portal .agenda-row:hover {
+  background: var(--accent);
+}
+.portal .agenda-row span {
+  font-size: 12px;
+}
 .portal h1 {
   font-size: 1.4rem;
   font-weight: 600;
@@ -128,10 +144,21 @@
   }
 }
 
-@media(max-width:480px){
- .portal .bar{align-items:flex-start}
- .portal .primary,.portal .btn{min-height:44px}
- .portal .filters button{width:100%}
- .portal[data-slot="dialog-content"]{padding:16px}
- .portal .box{gap:12px}
+@media (max-width: 480px) {
+  .portal .bar {
+    align-items: flex-start;
+  }
+  .portal .primary,
+  .portal .btn {
+    min-height: 44px;
+  }
+  .portal .filters button {
+    width: 100%;
+  }
+  .portal[data-slot="dialog-content"] {
+    padding: 16px;
+  }
+  .portal .box {
+    gap: 12px;
+  }
 }
