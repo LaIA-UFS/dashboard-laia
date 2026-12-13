@@ -31,7 +31,7 @@ export async function GET(request: Request) {
         current(session.state, session.sid),
         file,
       );
-      const bytes = await readValue(doc.id);
+      const bytes = await readValue(doc.id, session.trial);
       if (!bytes) throw new Problem("Documento indisponível.", 404);
       return new Response(new Uint8Array(Buffer.from(bytes, "base64")), {
         headers: {
@@ -62,8 +62,11 @@ export async function GET(request: Request) {
         : await transact((s) => {
             reminders(s, current(s, session.sid));
             return s;
-          });
-    if (state.jobs?.some((j) => j.status === "pending" && j.next <= Date.now()))
+          }, session.trial);
+    if (
+      !session.trial &&
+      state.jobs?.some((j) => j.status === "pending" && j.next <= Date.now())
+    )
       after(dispatch);
     const etag = '"' + state.rev + "-" + session.user.id + "-" + section + '"';
     const headers = {
@@ -89,6 +92,8 @@ export async function POST(request: Request) {
       throw new Problem("O envio excede o limite de 3 MB.", 413);
     const data = await request.formData();
     const input = JSON.parse(String(data.get("input")));
+    if (input?.viewer !== session.user.id)
+      throw new Problem("A sessão mudou. Recarregue a página.", 409);
     const files = data
       .getAll("files")
       .filter((f): f is File => typeof f !== "string" && !!f.size);
@@ -96,8 +101,9 @@ export async function POST(request: Request) {
       const db = await readDatabase();
       return json(await syncDirectory(db.membros, db.projetos, session.sid));
     }
-    const result = await mutate(session.sid, input, files);
+    const result = await mutate(session.sid, input, files, session.trial);
     if (
+      !session.trial &&
       ["meeting", "event", "task", "send", "advance", "approval"].includes(
         input.action,
       )

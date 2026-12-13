@@ -127,6 +127,7 @@ export function Profile({ me }: { me: Person }) {
     tell("");
     try {
       const data = new FormData();
+      data.set("viewer", me.id);
       data.set("email", String(f.get("email")).trim().toLowerCase());
       if (code) {
         data.set("action", "code");
@@ -312,9 +313,11 @@ export function Profile({ me }: { me: Person }) {
                 Segurança
               </h2>
               <p>Acesso individual · {p.login}</p>
-              <a className="text-violet-300 underline" href="/conta?recover">
-                Redefinir senha por e-mail
-              </a>
+              {!me.trial && (
+                <a className="text-violet-300 underline" href="/conta?recover">
+                  Redefinir senha por e-mail
+                </a>
+              )}
             </section>
           </>
         ) : (
@@ -329,18 +332,20 @@ export function Profile({ me }: { me: Person }) {
             <fieldset className="grid min-w-0 gap-4" disabled={busy}>
               <section className="box">
                 <h2>Dados pessoais</h2>
-                <label>
-                  Foto de perfil · até 3 MB
-                  <input
-                    type="file"
-                    name="photo"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      photo(f ? URL.createObjectURL(f) : "");
-                    }}
-                  />
-                </label>
+                {!me.trial && (
+                  <label>
+                    Foto de perfil · até 3 MB
+                    <input
+                      type="file"
+                      name="photo"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        photo(f ? URL.createObjectURL(f) : "");
+                      }}
+                    />
+                  </label>
+                )}
                 <Field
                   name="name"
                   label="Nome completo"
@@ -368,6 +373,7 @@ export function Profile({ me }: { me: Person }) {
                   <input
                     type="email"
                     name="email"
+                    readOnly={me.trial}
                     required
                     value={mail}
                     onChange={(e) => change(e.target.value)}

@@ -1,6 +1,7 @@
 export type Role = "EXECUTIVE" | "DIRECTOR" | "MEMBER";
 export type Status = "ACTIVE" | "BANNED" | "SUSPENDED" | "DETACHED";
 export interface Person {
+  trial?: boolean;
   id: string;
   name: string;
   teams: string[];
@@ -160,6 +161,7 @@ export type Job = {
   assigned?: boolean;
 };
 export interface State {
+  testProfiles?: Record<string, import("../forms/profile").ProfileAnswer>;
   claims?: Claim[];
   jobs?: Job[];
   subscriptions?: Subscription[];

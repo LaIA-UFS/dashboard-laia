@@ -108,7 +108,11 @@ export function Portal({ section }: { section: keyof typeof screens }) {
           retry.current = { payload, id: crypto.randomUUID() };
         body.set(
           "input",
-          JSON.stringify({ ...input, request: retry.current.id }),
+          JSON.stringify({
+            ...input,
+            viewer: viewer.current,
+            request: retry.current.id,
+          }),
         );
         form?.getAll("files").forEach((f) => body.append("files", f));
         const r = await fetch("/api/portal", { method: "POST", body });

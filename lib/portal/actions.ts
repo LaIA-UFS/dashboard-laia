@@ -215,7 +215,12 @@ function record(s: State, u: User, t: Task, text: string) {
     )
       notify(s, person, text.slice(0, 120) + " · " + t.title, { task: t.id });
 }
-export async function mutate(sid: string, input: unknown, files: File[] = []) {
+export async function mutate(
+  sid: string,
+  input: unknown,
+  files: File[] = [],
+  trial?: string,
+) {
   const a = schema.parse(input);
   const request = z
     .object({ request: z.string().uuid().optional() })
@@ -702,5 +707,5 @@ export async function mutate(sid: string, input: unknown, files: File[] = []) {
     if (["task", "meeting", "event", "advance"].includes(a.action))
       for (const person of active) reminders(s, person);
     return { ok: true };
-  });
+  }, trial);
 }

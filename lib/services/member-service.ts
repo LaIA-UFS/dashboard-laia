@@ -73,7 +73,8 @@ export async function readDatabase(): Promise<DatabaseFile> {
       { revalidate: 30, tags: ["laia-notion"] },
     )();
   }
-  if(process.env.VERCEL)throw new MemberServiceError("Fonte de dados indisponível.");
+  if (process.env.VERCEL)
+    throw new MemberServiceError("Fonte de dados indisponível.");
   const fileContent = await readFile(DB_PATH, "utf-8");
   const parsed = JSON.parse(fileContent) as Partial<DatabaseFile>;
 
@@ -132,7 +133,38 @@ function toServiceError(error: unknown): MemberServiceError {
 export const getDashboardData = cache(async (): Promise<DashboardData> => {
   const { user, state } = await requireDashboard();
   try {
-    let database = await readDatabase();
+    let database: DatabaseFile = user.trial
+      ? {
+          membros: Object.values(state.users)
+            .filter((p) => p.id !== "root")
+            .map(
+              (p) =>
+                ({
+                  "Nome Completo": p.name,
+                  notionId: p.id,
+                  Status: p.position,
+                  "Áreas de atuação": p.teams,
+                }) as RawMember,
+            ),
+          projetos: state.projects.map(
+            (p) =>
+              ({
+                "Nome do Projeto": p.name,
+                "Nome do Projeto Original": p.name,
+                notionId: p.id,
+                Time: Object.values(state.users)
+                  .filter((p) => p.id !== "root")
+                  .map((p) => p.name),
+                Status: "Em andamento",
+              }) as RawProject,
+          ),
+          notion: {
+            syncedAt: new Date().toISOString(),
+            membersDataSourceId: "",
+            projectsDataSourceId: "",
+          },
+        }
+      : await readDatabase();
     const storage = user.role === "EXECUTIVE" ? getResponseStoreConfig() : null;
     let formsStatus: "connected" | "unavailable" | "unconfigured" = storage
       ? "connected"

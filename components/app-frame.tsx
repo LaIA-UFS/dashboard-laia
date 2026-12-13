@@ -333,6 +333,32 @@ export function AppFrame({
             </Link>
           </div>
         </header>
+        {user.trial && (
+          <form
+            action="/api/teste"
+            method="post"
+            className="flex flex-wrap items-center gap-3 border-b border-violet-400/30 bg-violet-500/15 px-4 py-2 text-sm"
+          >
+            <strong>
+              {user.role === "MEMBER" ? "Membro Teste" : "Diretor Teste"}
+            </strong>
+            <span className="text-xs">Ambiente isolado · Sem envios reais</span>
+            <button
+              className="ml-auto cursor-pointer rounded-lg bg-violet-500/25 px-3 py-2"
+              name="role"
+              value={user.role === "MEMBER" ? "DIRECTOR" : "MEMBER"}
+            >
+              Ver como {user.role === "MEMBER" ? "diretor" : "membro"}
+            </button>
+            <button
+              className="cursor-pointer underline"
+              name="role"
+              value="EXIT"
+            >
+              Voltar à Executiva
+            </button>
+          </form>
+        )}
         {children}
       </div>
     </div>

@@ -5,12 +5,13 @@ import type { State } from "./model.ts";
 import type { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 
-const prefix = () =>
+const prefix = (trial?: string) =>
   (process.env.VERCEL_ENV === "preview"
     ? "laia:preview:portal:v1:"
     : "laia:portal:v1:") +
   getNotionConfig().members +
-  ":";
+  ":" +
+  (trial ? "trial:" + trial + ":" : "");
 let db: DatabaseSync | undefined;
 function local() {
   if (
@@ -52,8 +53,11 @@ async function redis(args: (string | number)[]) {
   if (data.error || !("result" in data)) throw Error("Falha de persistência");
   return data.result;
 }
-export async function readValue(id: string): Promise<string | null> {
-  const key = prefix() + id;
+export async function readValue(
+  id: string,
+  trial?: string,
+): Promise<string | null> {
+  const key = prefix(trial) + id;
   if (getResponseStoreConfig()) return redis(["GET", key]);
   return (
     (local().prepare("SELECT value FROM portal WHERE id=?").get(key)
@@ -89,21 +93,21 @@ function initial(): State {
     countExcused: true,
   };
 }
-export async function readState(): Promise<State> {
-  const value = await readValue("state");
+export async function readState(trial?: string): Promise<State> {
+  const value = await readValue("state", trial);
   return value === null ? initial() : JSON.parse(value);
 }
 type Blobs = Record<string, string | null>;
 // Commit metadata, receipts and private files together only if the read version is still current.
-async function save(s: State, files: Blobs) {
-  const key = prefix() + "state";
+async function save(s: State, files: Blobs, trial?: string) {
+  const key = prefix(trial) + "state";
   const previous = s.rev++;
   const data = JSON.stringify(s);
   const remove: string[] = [],
     pairs: string[] = [];
   for (const [k, v] of Object.entries(files))
-    if (v === null) remove.push(prefix() + k);
-    else pairs.push(prefix() + k, v);
+    if (v === null) remove.push(prefix(trial) + k);
+    else pairs.push(prefix(trial) + k, v);
   if (getResponseStoreConfig()) {
     const script =
       "local r=redis.call('GET',KEYS[1]); if (r and cjson.decode(r).rev or 0)~=tonumber(ARGV[1]) then return 0 end; redis.call('MSET',KEYS[1],unpack(ARGV,2)); if #KEYS>1 then redis.call('DEL',unpack(KEYS,2)) end; return 1";
@@ -152,13 +156,15 @@ async function save(s: State, files: Blobs) {
 }
 export async function transact<T>(
   fn: (s: State, files: Blobs) => Promise<T> | T,
+  trial?: string,
 ) {
   for (let i = 0; i < 8; i++) {
-    const s = await readState();
+    const s = await readState(trial);
     const before = JSON.stringify(s);
     const files: Blobs = {};
     const result = await fn(s, files);
-    if (before === JSON.stringify(s) || (await save(s, files))) return result;
+    if (before === JSON.stringify(s) || (await save(s, files, trial)))
+      return result;
   }
   throw Error("Conflito de gravação");
 }

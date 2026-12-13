@@ -118,6 +118,18 @@ export function Management({ v, run, target }: Props) {
     <>
       <div className="bar">
         <h1>Gestão de membros</h1>
+        <form
+          method="post"
+          action="/api/teste"
+          className="flex flex-wrap gap-2"
+        >
+          <button name="role" value="MEMBER" className="btn">
+            Membro Teste
+          </button>
+          <button name="role" value="DIRECTOR" className="btn">
+            Diretor Teste
+          </button>
+        </form>
         <div className="flex flex-wrap gap-2">
           <button
             className="btn"

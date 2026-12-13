@@ -13,7 +13,8 @@ export async function GET(request: Request) {
       status: 404,
       headers: { "Cache-Control": "private, no-store" },
     });
-  if (!session || !id || !/^[a-f0-9]{32}$/.test(id)) return missing();
+  if (!session || session.trial || !id || !/^[a-f0-9]{32}$/.test(id))
+    return missing();
   const { user, state } = session;
   const member = Object.values(state.users).find(
     (p) => p.id.replaceAll("-", "").toLowerCase() === id,

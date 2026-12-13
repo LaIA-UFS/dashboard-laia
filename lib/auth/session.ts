@@ -13,6 +13,7 @@ export const SESSION_COOKIE = "laia-admin-session";
 const SESSION_SECONDS = 8 * 60 * 60;
 
 interface AdminSession {
+  trialSid?: string;
   sid: string;
   email: string;
   expiresAt: number;
@@ -36,7 +37,8 @@ function options(): SessionOptions {
 
 import { current, identity, Problem } from "../portal/accounts";
 import { freshState } from "../portal/directory";
-import { transact } from "../portal/store";
+import { transact, readState } from "../portal/store";
+import { trialScope, switchTrial } from "../portal/trial";
 
 export const getSession = cache(async () => {
   const session = await getIronSession<AdminSession>(
@@ -53,8 +55,21 @@ export const getSession = cache(async () => {
     return null;
   const state = await freshState();
   try {
+    if (session.trialSid) {
+      const trial = trialScope(state, session.sid);
+      const isolated = await readState(trial);
+      const user = current(isolated, session.trialSid);
+      if (user.role === "EXECUTIVE") return null;
+      return {
+        sid: session.trialSid,
+        user: { ...identity(user), trial: true },
+        state: isolated,
+        trial,
+      };
+    }
     return {
       sid: session.sid,
+      trial: undefined,
       user: identity(current(state, session.sid)),
       state,
     };
@@ -88,10 +103,29 @@ export async function createAdminSession(sid: string, expires: number) {
     options(),
   );
   session.email = ADMIN_EMAIL;
+  delete session.trialSid;
   session.sid = sid;
   session.expiresAt = expires;
   session.version = credentialVersion(process.env.ADMIN_PASSWORD_HASH ?? "");
   await session.save();
+}
+export async function selectTrial(role: string) {
+  const cookie = await getIronSession<AdminSession>(await cookies(), options());
+  if (
+    !cookie.sid ||
+    !isValidAdminSession(
+      cookie,
+      credentialVersion(process.env.ADMIN_PASSWORD_HASH ?? ""),
+    )
+  )
+    throw new Problem();
+  cookie.trialSid = await switchTrial(
+    await freshState(),
+    cookie.sid,
+    role,
+    cookie.trialSid,
+  );
+  await cookie.save();
 }
 export async function destroyAdminSession() {
   const session = await getIronSession<AdminSession>(

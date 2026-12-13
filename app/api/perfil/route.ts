@@ -38,6 +38,40 @@ async function handle(request?: Request) {
       u = current(state, sid),
       id = u.id;
     check(id !== "root");
+    if (session.trial) {
+      const email =
+        (u.role === "DIRECTOR" ? "diretor" : "membro") + "@example.invalid";
+      if (!request)
+        return json({
+          name: u.name,
+          email,
+          phone: "",
+          techs: [],
+          interests: [],
+          interestOptions: ["Inteligência artificial", "Ciência de dados"],
+          techOptions: [...technologyNames],
+          login: email,
+          revision: "0".repeat(64),
+          ...state.testProfiles?.[id],
+        });
+      check(
+        new URL(request.headers.get("origin") || "https://invalid.invalid")
+          .host === request.headers.get("host") &&
+          Number(request.headers.get("content-length")) < 3200000,
+      );
+      const f = await request.formData();
+      check(!f.has("action") && f.get("viewer") === id);
+      const answer = profileAnswerSchema.parse(
+        JSON.parse(String(f.get("answer"))),
+      );
+      check(answer.email === email);
+      await transact((s) => {
+        const p = current(s, sid);
+        p.name = answer.name;
+        (s.testProfiles ??= {})[p.id] = answer;
+      }, session.trial);
+      return json({ message: "Perfil de teste salvo." });
+    }
     const cfg = getNotionConfig(),
       config = {
         members: cfg.members,
@@ -66,11 +100,13 @@ async function handle(request?: Request) {
       });
     }
     check(
-      request.headers.get("origin") === new URL(request.url).origin &&
+      new URL(request.headers.get("origin") || "https://invalid.invalid")
+        .host === request.headers.get("host") &&
         Number(request.headers.get("content-length")) < 3200000,
     );
     if (!store) throw new Problem("Armazenamento do perfil indisponível.", 503);
     const form = await request.formData();
+    check(form.get("viewer") === id, "A sessão mudou. Recarregue o perfil.");
     const email = z
       .string()
       .trim()

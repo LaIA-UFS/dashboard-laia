@@ -40,6 +40,10 @@ export async function POST(r: Request) {
     .safeParse(await r.json());
   if (!data.success) return new Response(null, { status: 400 });
   const { op, endpoint: url, keys } = data.data;
+  if (session.trial)
+    return op === "status"
+      ? Response.json({ enabled: false })
+      : new Response(null, { status: 403 });
   const key = process.env.VAPID_PRIVATE_KEY && process.env.VAPID_PUBLIC_KEY;
   const sid = session.sid;
   if (op === "status")
