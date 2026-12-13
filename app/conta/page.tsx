@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { MemberSelect, PasswordMeter } from "@/components/account-fields";
 import Link from "next/link";
 import { Required } from "@/components/portal/common";
 import { Input } from "@/components/ui/input";
@@ -49,9 +50,7 @@ function AccountForm({ url }: { url: string }) {
           ? "recover"
           : "register";
   const code = action ? params.get(action) : null;
-  const [query, search] = useState("");
-  const clean = (s: string) =>
-    s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+  const [selected, select] = useState("");
   const [password, type] = useState(""),
     [people, setPeople] = useState<string[]>([]),
     [directoryLoading, setDirectoryLoading] = useState(action === "register"),
@@ -59,11 +58,6 @@ function AccountForm({ url }: { url: string }) {
     [busy, lock] = useState(false),
     [error, fail] = useState(""),
     [message, done] = useState("");
-  const score =
-    Number(password.length >= 12) +
-    Number(password.length >= 16) +
-    Number(new Set(password).size >= 10) +
-    Number(/[^a-z0-9]/i.test(password));
   const creating = action === "reset" || action === "register";
   useEffect(() => {
     if (action !== "register") return;
@@ -91,21 +85,25 @@ function AccountForm({ url }: { url: string }) {
     };
   }, [action]);
   return (
-    <main className="grid min-h-dvh place-items-center bg-grid px-4 py-8">
-      <section className="w-full max-w-md rounded-3xl border bg-card p-6 shadow-xl">
+    <main className="grid min-h-dvh place-items-center bg-grid px-3 py-3">
+      <section className="w-full min-w-0 max-w-md rounded-3xl border border-white/10 bg-[linear-gradient(160deg,#1e1a32,#0d101b)] p-5 shadow-xl sm:px-7">
         <p className="text-sm text-violet-300">LaIAMAP</p>
         {action && (
-          <h1 className="my-4 text-2xl font-bold">{titles[action]}</h1>
+          <h1 className="my-2 text-2xl font-bold">{titles[action]}</h1>
         )}
         {message ? (
           <p role="status">{message}</p>
         ) : (
           action && (
             <form
-              className="grid gap-4"
+              className="grid gap-3"
               onSubmit={async (e) => {
                 e.preventDefault();
                 const f = new FormData(e.currentTarget);
+                if (action === "register" && !selected) {
+                  fail("Selecione seu nome na lista.");
+                  return;
+                }
                 if (creating && f.get("password") !== f.get("repeat")) {
                   fail("As senhas não coincidem.");
                   return;
@@ -136,38 +134,12 @@ function AccountForm({ url }: { url: string }) {
                     Selecione seu nome e confirme o e-mail cadastrado na liga. A
                     Diretoria Executiva vai analisar sua solicitação.
                   </p>
-                  <Input
-                    type="search"
-                    aria-label="Buscar integrante"
-                    placeholder="Buscar por nome ou sobrenome"
-                    value={query}
-                    onChange={(e) => search(e.target.value)}
+                  <MemberSelect
+                    people={people}
+                    loading={directoryLoading}
+                    value={selected}
+                    select={select}
                   />
-                  <label>
-                    Nome completo
-                    <Required />
-                    <select
-                      key={query}
-                      name="name"
-                      required
-                      disabled={directoryLoading || !people.length}
-                      className="mt-1 block h-11 w-full rounded-lg border bg-background px-2"
-                      defaultValue=""
-                    >
-                      <option value="" disabled>
-                        {directoryLoading
-                          ? "Carregando integrantes…"
-                          : "Selecione seu nome"}
-                      </option>
-                      {people
-                        .filter((n) => clean(n).includes(clean(query)))
-                        .map((name) => (
-                          <option key={name} value={name}>
-                            {name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
                 </>
               )}
               {(action === "register" || action === "recover") && (
@@ -206,24 +178,7 @@ function AccountForm({ url }: { url: string }) {
                   </label>
                   {creating && (
                     <>
-                      <div className="text-sm text-muted-foreground">
-                        Use ao menos 8 caracteres, sem seu nome ou sequências
-                        previsíveis.
-                        <meter
-                          className="block w-full"
-                          min={0}
-                          max={4}
-                          value={score}
-                          aria-label="Força da senha"
-                        />
-                        <span aria-live="polite">
-                          {password.length < 8 || score < 2
-                            ? "Fraca"
-                            : score < 4
-                              ? "Moderada"
-                              : "Forte"}
-                        </span>
-                      </div>
+                      <PasswordMeter password={password} name={selected} />
                       <label>
                         Confirmar senha
                         <Required />
@@ -246,7 +201,10 @@ function AccountForm({ url }: { url: string }) {
                   </label>
                 </>
               )}
-              <Button className="h-11" disabled={busy}>
+              <Button
+                className="h-11"
+                disabled={busy || (action === "register" && directoryLoading)}
+              >
                 {busy
                   ? "Validando…"
                   : action === "register"
@@ -261,7 +219,7 @@ function AccountForm({ url }: { url: string }) {
             {error}
           </p>
         )}
-        <Link className="mt-5 block text-center text-violet-300" href="/login">
+        <Link className="mt-3 block text-center text-violet-300" href="/login">
           Voltar ao login
         </Link>
       </section>

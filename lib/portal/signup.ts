@@ -1,3 +1,4 @@
+import { acceptable } from "./password.ts";
 import { randomUUID, createHmac, createHash } from "node:crypto";
 import { z } from "zod";
 import { check, Problem, revoke, audit } from "./accounts.ts";
@@ -50,19 +51,8 @@ export async function limit(client: string) {
     throw new Problem("Aguarde cinco minutos antes de tentar de novo.", 429);
 }
 export async function strong(password: string, name: string) {
-  const simple = (s: string) =>
-    s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  const p = simple(password);
   check(
-    password.trim().length >= 8 &&
-      password.length <= 256 &&
-      !/(senha|password|qwerty|123456|abcdef|laia|admin|^(..?.?.?)\1+$)/i.test(
-        p,
-      ) &&
-      new Set(p).size >= 6 &&
-      !simple(name)
-        .split(/\s+/)
-        .some((w) => w.length >= 3 && p.includes(w)),
+    acceptable(password, name),
     "Escolha uma senha com pelo menos 8 caracteres, sem partes do seu nome ou sequências previsíveis.",
   );
   const digest = createHash("sha1")

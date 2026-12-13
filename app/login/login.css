@@ -1,0 +1,84 @@
+.laia-login .login-links > div {
+  padding: 0;
+}
+.laia-login .login-heading span {
+  color: #bba9ff;
+}
+@media (max-height: 780px) {
+  .laia-login .login-content {
+    gap: 12px;
+  }
+  .laia-login img {
+    width: 54px;
+    height: 54px;
+  }
+  .laia-login section {
+    padding: 20px 24px;
+  }
+  .laia-login .login-heading {
+    margin-bottom: 14px;
+  }
+  .laia-login .login-heading p,
+  .laia-login .login-content > p {
+    display: none;
+  }
+  .laia-login #login-form > div {
+    margin-bottom: 14px;
+  }
+  .laia-login .login-links {
+    margin-top: 12px;
+    gap: 6px;
+  }
+}
+@media (max-height: 640px) {
+  .laia-login .login-heading span,
+  .laia-login img + p {
+    display: none;
+  }
+  .laia-login .login-heading h1 {
+    font-size: 20px;
+    line-height: 24px;
+  }
+  .laia-login section {
+    padding: 14px 16px;
+  }
+  .laia-login #login-form > div {
+    margin-bottom: 10px;
+  }
+  .laia-login #login-form label {
+    display: block;
+    margin: 0 0 4px;
+  }
+  .laia-login .login-content {
+    gap: 8px;
+  }
+  .laia-login img {
+    width: 44px;
+    height: 44px;
+  }
+  .laia-login .login-links {
+    margin-top: 8px;
+    gap: 4px;
+  }
+}
+@media (max-height: 510px) and (min-width: 560px) {
+  .laia-login .login-content {
+    max-width: 680px;
+  }
+  .laia-login .login-content > div:first-child {
+    display: none;
+  }
+  .laia-login section {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 24px;
+    align-items: center;
+  }
+  .laia-login .login-heading {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  .laia-login .login-links {
+    gap: 14px;
+  }
+}
