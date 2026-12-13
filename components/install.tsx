@@ -1,4 +1,11 @@
 "use client";
+import { BellRing, Download, LoaderCircle, Smartphone } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "./ui/dialog";
 import { useEffect, useState } from "react";
 type Prompt = Event & { prompt: () => Promise<void> };
 let promptEvent: Prompt | undefined;
@@ -97,11 +104,15 @@ export function Install({
   }, [authenticated]);
   if (!mode && !status?.key && !info) return null;
   return (
-    <div className="grid gap-1 px-3 py-2 text-sm">
+    <div className={authenticated ? "device-panel" : "grid gap-1 text-sm"}>
       {mode && (
         <button
           type="button"
-          className="min-h-11 rounded-lg bg-secondary px-3"
+          className={
+            authenticated
+              ? "device-install"
+              : "flex min-h-11 items-center justify-center gap-2 rounded-lg border border-indigo-400/25 bg-indigo-500/10 px-3 text-indigo-100 transition-colors hover:bg-indigo-500/20"
+          }
           onClick={async () => {
             if (promptEvent) {
               const ev = promptEvent;
@@ -116,12 +127,15 @@ export function Install({
               );
           }}
         >
-          Instalar LaIAMAP
+          <Download aria-hidden="true" size={16} /> Instalar LaIAMAP
         </button>
       )}
       {status?.key && (
         <button
-          className="min-h-11"
+          className="device-alerts"
+          role="switch"
+          aria-checked={status.enabled}
+          aria-label="Notificações neste dispositivo"
           type="button"
           disabled={busy}
           onClick={async () => {
@@ -163,10 +177,33 @@ export function Install({
             }
           }}
         >
-          {status.enabled ? "Desativar" : "Ativar"} avisos neste dispositivo
+          {busy ? (
+            <LoaderCircle
+              aria-hidden="true"
+              size={15}
+              className="animate-spin"
+            />
+          ) : (
+            <BellRing aria-hidden="true" size={15} />
+          )}
+          Notificações
+          <span className="device-toggle" aria-hidden="true" />
         </button>
       )}
-      {info && <p role="status">{info}</p>}
+      <Dialog
+        open={!!info}
+        onOpenChange={(open) => {
+          if (!open) text("");
+        }}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogTitle className="flex items-center gap-2">
+            <Smartphone size={18} className="text-violet-300" />
+            LaIAMAP neste dispositivo
+          </DialogTitle>
+          <DialogDescription>{info}</DialogDescription>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

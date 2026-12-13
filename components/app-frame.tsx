@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { Person } from "@/lib/portal/model";
+import "./sidebar.css";
 import { Install } from "./install";
 import { roles } from "@/lib/portal/model";
 import { useEffect, useState, type ReactNode } from "react";
@@ -72,7 +73,10 @@ function Navigation({
 }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Navegação principal" className="space-y-1 p-2">
+    <nav
+      aria-label="Navegação principal"
+      className="sidebar-links min-h-0 flex-1 overflow-y-auto p-2"
+    >
       {items(user).map(({ href, label, icon: Icon }) => {
         const active =
           href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -100,7 +104,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
     <Link
       href="/"
       prefetch={false}
-      className={`flex h-14 items-center gap-2.5 border-b border-border/40 px-4 ${compact ? "justify-center px-0" : ""}`}
+      className={`flex h-14 shrink-0 items-center gap-2.5 border-b border-border/40 px-4 ${compact ? "justify-center px-0" : ""}`}
       aria-label="LaIAMAP — início"
     >
       <Image
@@ -226,10 +230,8 @@ export function AppFrame({
         className="app-sidebar fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-border/40 bg-sidebar md:flex"
       >
         <Brand compact={collapsed} />
-        <div className="flex-1 overflow-y-auto pt-3">
-          <Navigation user={user} compact={collapsed} />
-          {!collapsed && <Install authenticated />}
-        </div>
+        <Navigation user={user} compact={collapsed} />
+        {!collapsed && <Install authenticated />}
         <form action={logout} className="border-t border-border/40 p-2">
           <button
             type="submit"
@@ -272,7 +274,7 @@ export function AppFrame({
               </SheetTrigger>
               <SheetContent
                 side="left"
-                className="w-64 gap-0 overflow-y-auto bg-sidebar p-0"
+                className="side-drawer w-64 gap-0 bg-sidebar p-0"
               >
                 <SheetHeader className="sr-only">
                   <SheetTitle>Menu de navegação</SheetTitle>
@@ -288,7 +290,7 @@ export function AppFrame({
                 <Install authenticated />
                 <form
                   action={logout}
-                  className="mt-auto border-t border-border/40 p-3"
+                  className="shrink-0 border-t border-border/40 p-2"
                 >
                   <button
                     type="submit"
