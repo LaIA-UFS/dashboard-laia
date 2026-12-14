@@ -23,7 +23,6 @@ async function send(s: State, j: Job) {
         p.endpoint === j.endpoint &&
         p.user === u.id &&
         s.sessions[p.sid]?.user === u.id &&
-        (u.role === "MEMBER" || s.sessions[p.sid].verified) &&
         s.sessions[p.sid].expires > Date.now(),
     );
     if (

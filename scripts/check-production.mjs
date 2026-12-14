@@ -9,7 +9,6 @@ if (process.env.VERCEL_ENV === "production") {
   const cfg = getNotionConfig();
   if (
     !cfg.token ||
-    !/^[a-f0-9]{64}$/i.test(process.env.MFA_KEY??"") || process.env.MFA_KEY===process.env.SESSION_SECRET ||
     !process.env.NOTION_FORM_TOKEN ||
     !process.env.CRON_SECRET ||
     !process.env.GOOGLE_REFRESH_TOKEN ||

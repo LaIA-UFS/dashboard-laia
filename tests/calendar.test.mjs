@@ -38,7 +38,7 @@ assert.deepEqual(await accountDirectory(), [
 ]);
 await transact((s) => {
   for (const user of ["root", director, first, other]) {
-    s.sessions[user] = { user, verified: true, expires: Date.now() + 600000 };
+    s.sessions[user] = { user, expires: Date.now() + 600000 };
     s.users[user].pending = false;
   }
 });

@@ -10,11 +10,7 @@ for (const k of Object.keys(process.env))
 process.env.LAIA_DB_PATH = ":memory:";
 test("perfis de teste isolados da diretoria real e da fila de e-mails", async () => {
   await transact((s) => {
-    s.sessions.admin = {
-      user: "root",
-      verified: true,
-      expires: Date.now() + 300000,
-    };
+    s.sessions.admin = { user: "root", expires: Date.now() + 300000 };
   });
   const real = await readState(),
     scope = trialScope(real, "admin");
