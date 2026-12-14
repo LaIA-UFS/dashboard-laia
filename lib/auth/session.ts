@@ -24,9 +24,9 @@ function options(): SessionOptions {
   const secret = process.env.SESSION_SECRET;
   if (!secret || secret.length < 32)
     throw new Error("Configure SESSION_SECRET com pelo menos 32 caracteres.");
-  const secure = process.env.APP_URL
-    ? new URL(process.env.APP_URL).protocol === "https:"
-    : process.env.NODE_ENV === "production";
+  const secure =
+    process.env.NODE_ENV === "production" ||
+    process.env.APP_URL?.startsWith("https://") === true;
   return {
     cookieName: SESSION_COOKIE,
     password: secret,

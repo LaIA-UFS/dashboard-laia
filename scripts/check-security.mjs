@@ -8,7 +8,7 @@ const git = (...args) =>
 const indicators = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /\b(?:gh[pousr]_[\w]{32,}|github_pat_[\w]{60,}|ntn_[\w-]{35,}|GOCSPX-[\w-]{20,}|1\/\/[\w-]{40,})\b/,
-  /(?:SESSION_SECRET|NOTION_(?:FORM_)?TOKEN|UPSTASH_REDIS_REST_TOKEN|KV_REST_API_TOKEN|GOOGLE_(?:REFRESH_TOKEN|CLIENT_SECRET)|VAPID_PRIVATE_KEY|CRON_SECRET)[ \t]*[:=][ \t]*["']?[A-Za-z0-9+_/.-]{22,}/,
+  /(?:MFA_KEY|SESSION_SECRET|NOTION_(?:FORM_)?TOKEN|UPSTASH_REDIS_REST_TOKEN|KV_REST_API_TOKEN|GOOGLE_(?:REFRESH_TOKEN|CLIENT_SECRET)|VAPID_PRIVATE_KEY|CRON_SECRET)[ \t]*[:=][ \t]*["']?[A-Za-z0-9+_/.-]{22,}/,
   /(?:redis|rediss|postgresql):\/\/[^/\s]+:[^/\s]+@/i,
 ];
 const badPath =
@@ -94,7 +94,7 @@ for (const dir of ["public", ".next/static"]) {
     check(data, "arquivo público");
     for (const [name, value] of Object.entries(process.env)) {
       if (
-        /(?:SECRET|PASSWORD|TOKEN|PRIVATE_KEY)$/.test(name) &&
+        /(?:MFA_KEY|SECRET|PASSWORD|TOKEN|PRIVATE_KEY)$/.test(name) &&
         value?.length >= 16 &&
         data.includes(value)
       ) {

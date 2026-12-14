@@ -1,3 +1,4 @@
+import type { Factors } from "../auth/factor.ts";
 export type Role = "EXECUTIVE" | "DIRECTOR" | "MEMBER";
 export type Status = "ACTIVE" | "BANNED" | "SUSPENDED" | "DETACHED";
 export interface Person {
@@ -160,7 +161,7 @@ export type Job = {
   sentAt?: string;
   assigned?: boolean;
 };
-export interface State {
+export interface State extends Factors {
   testProfiles?: Record<string, import("../forms/profile").ProfileAnswer>;
   claims?: Claim[];
   jobs?: Job[];
@@ -171,7 +172,10 @@ export interface State {
   users: Record<string, User>;
   teams: string[];
   projects: ProjectRef[];
-  sessions: Record<string, { user: string; expires: number }>;
+  sessions: Record<
+    string,
+    { user: string; expires: number; verified?: boolean }
+  >;
   attempts: Record<string, { count: number; expires: number }>;
   used: string[];
   tasks: Task[];

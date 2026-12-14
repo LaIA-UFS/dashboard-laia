@@ -45,7 +45,11 @@ export async function switchTrial(
     }
     const user = Object.values(s.users).find((u) => u.role === role);
     check(user && user.id !== "root");
-    s.sessions[key] = { user: user.id, expires: real.sessions[sid].expires };
+    s.sessions[key] = {
+      user: user.id,
+      verified: true,
+      expires: real.sessions[sid].expires,
+    };
     return key;
   }, scope);
 }

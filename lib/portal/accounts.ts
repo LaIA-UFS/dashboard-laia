@@ -1,3 +1,4 @@
+import { beginFactor, advanceFactor } from "../auth/factor.ts";
 import { createHmac, randomUUID } from "node:crypto";
 import { verifyPassword, isAllowedEmail } from "../auth/credentials.ts";
 import { transact } from "./store.ts";
@@ -28,6 +29,7 @@ export function audit(s: State, actor: string, target: string, text: string) {
   s.audit.unshift({ actor, target, text, at: new Date().toISOString() });
 }
 export function revoke(s: State, id: string) {
+  if (s.challenges) delete s.challenges[id];
   s.subscriptions = s.subscriptions?.filter((p) => p.user !== id);
   for (const [k, v] of Object.entries(s.sessions))
     if (v.user === id) delete s.sessions[k];
@@ -62,7 +64,14 @@ export function current(s: State, sid: string) {
   const session = s.sessions[sid];
   const u =
     session && session.expires > Date.now() ? s.users[session.user] : null;
-  if (!u || u.status !== "ACTIVE" || u.pending || u.detached || u.local)
+  if (
+    !u ||
+    (u.role !== "MEMBER" && !session.verified) ||
+    u.status !== "ACTIVE" ||
+    u.pending ||
+    u.detached ||
+    u.local
+  )
     throw new Problem("Sessão expirada.", 401);
   return u;
 }
@@ -71,14 +80,19 @@ export async function authenticate(
   password: string,
   client: string,
 ) {
+  const account = lookup("account:" + email.trim().toLowerCase());
   const k = lookup("ip:" + client);
   const allowed = await transact((s) => {
     const now = Date.now();
     for (const [id, a] of Object.entries(s.attempts))
       if (a.expires <= now) delete s.attempts[id];
-    if (s.attempts[k]?.count >= 5 || s.attempts.global?.count >= 30)
+    if (
+      s.attempts[account]?.count >= 10 ||
+      s.attempts[k]?.count >= 5 ||
+      s.attempts.global?.count >= 30
+    )
       return false;
-    for (const id of [k, "global"])
+    for (const id of [k, account, "global"])
       (s.attempts[id] ??= { count: 0, expires: now + 300000 }).count++;
     return true;
   });
@@ -106,35 +120,72 @@ export async function authenticate(
       u.local
     )
       return null;
-    if (u.email) {
-      u.signedIn = true;
-      const exec = Object.values(s.users).filter(
-        (x) =>
-          x.id !== "root" &&
-          !x.local &&
-          x.status === "ACTIVE" &&
-          x.role === "EXECUTIVE",
-      );
-      if (
-        u.role === "EXECUTIVE" &&
-        s.users.root.status === "ACTIVE" &&
-        exec.length &&
-        exec.every((x) => x.email && x.signedIn)
-      ) {
-        s.users.root.status = "SUSPENDED";
-        revoke(s, "root");
-        audit(s, u.id, "root", "Acesso coletivo encerrado");
-      }
+    if (u.role !== "MEMBER") {
+      const factorKey = lookup("factor:" + u.id);
+      const limit = (s.attempts[factorKey] ??= {
+        count: 0,
+        expires: Date.now() + 300000,
+      });
+      if (limit.count >= 5)
+        throw new Problem(
+          "Aguarde cinco minutos antes de tentar novamente.",
+          429,
+        );
+      limit.count++;
+      const challenge = beginFactor(s, u);
+      clearAttempts(s, k, account);
+      return challenge;
     }
-    delete s.attempts[k];
-    s.attempts.global.count = Math.max(0, s.attempts.global.count - 1);
-    for (const [id, a] of Object.entries(s.sessions))
-      if (a.expires <= Date.now()) delete s.sessions[id];
-    const sid = randomUUID(),
-      expires = Date.now() + 28800000;
-    s.sessions[sid] = { user: u.id, expires };
-    return { sid, expires, role: u.role };
+    clearAttempts(s, k, account);
+    return issue(s, u);
   });
+}
+function clearAttempts(s: State, k: string, account: string) {
+  delete s.attempts[account];
+  delete s.attempts[k];
+  if (s.attempts.global)
+    s.attempts.global.count = Math.max(0, s.attempts.global.count - 1);
+}
+export function completeLogin(token: string, code: string) {
+  return transact((s) => {
+    const result = advanceFactor(s, token, code);
+    if (!result || "step" in result) return result;
+    const u = result.user;
+    if (result.enrolled) {
+      revoke(s, u.id);
+      audit(s, u.id, u.id, "Autenticador configurado");
+    }
+    delete s.attempts[lookup("factor:" + u.id)];
+    return issue(s, u);
+  });
+}
+function issue(s: State, u: User) {
+  if (u.email) {
+    u.signedIn = true;
+    const exec = Object.values(s.users).filter(
+      (x) =>
+        x.id !== "root" &&
+        !x.local &&
+        x.status === "ACTIVE" &&
+        x.role === "EXECUTIVE",
+    );
+    if (
+      u.role === "EXECUTIVE" &&
+      s.users.root.status === "ACTIVE" &&
+      exec.length &&
+      exec.every((x) => x.email && x.signedIn)
+    ) {
+      s.users.root.status = "SUSPENDED";
+      revoke(s, "root");
+      audit(s, u.id, "root", "Acesso coletivo encerrado");
+    }
+  }
+  for (const [id, a] of Object.entries(s.sessions))
+    if (a.expires <= Date.now()) delete s.sessions[id];
+  const sid = randomUUID(),
+    expires = Date.now() + 28800000;
+  s.sessions[sid] = { user: u.id, expires, verified: u.role !== "MEMBER" };
+  return { sid, expires, role: u.role };
 }
 export async function syncDirectory(
   members: RawMember[],

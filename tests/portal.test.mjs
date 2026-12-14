@@ -1,3 +1,4 @@
+import { TOTP } from "otpauth";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID, createHmac } from "node:crypto";
@@ -7,6 +8,7 @@ import {
   syncDirectory,
   current,
   authenticate,
+  completeLogin,
   Problem,
 } from "../lib/portal/accounts.ts";
 import { mutate } from "../lib/portal/actions.ts";
@@ -32,7 +34,27 @@ const members = [director, first, second, other].map((id, i) => ({
   "Áreas de atuação": [i === 3 ? "Pesquisa" : "Ensino"],
 }));
 const projects = [{ notionId: project, "Nome do Projeto": "Projeto" }];
-const admin = (await authenticate(ADMIN_EMAIL, pw, "local")).sid;
+process.env.MFA_KEY = randomBytes(32).toString("hex");
+const devices = new Map();
+async function signIn(email, password, client) {
+  let login = await authenticate(email, password, client);
+  if (!login || login.sid) return login;
+  if (login.delivery) {
+    login = await completeLogin(login.token, login.delivery.code);
+    devices.set(email, login.secret);
+  } else {
+    // Simulate a later authenticator interval in this in-memory fixture.
+    await transact((s) => {
+      const u = Object.values(s.users).find((x) => x.email === email);
+      s.factors[u.id].counter = -1;
+    });
+  }
+  return completeLogin(
+    login.token,
+    new TOTP({ secret: devices.get(email) }).generate(),
+  );
+}
+const admin = (await signIn(ADMIN_EMAIL, pw, "local")).sid;
 const account = (id, op) =>
   mutate(admin, { action: "account", op, id, reason: "teste" });
 const email = (id) => id + "@example.com";
@@ -57,7 +79,7 @@ const login = async (id) => {
     await mutate(admin, { action: "approval", id: claim, approve: true });
   }
   const password = secrets.get(id);
-  const session = await authenticate(email(id), password, id);
+  const session = await signIn(email(id), password, id);
   return { password, sid: session.sid };
 };
 await syncDirectory(members, projects);
@@ -108,7 +130,11 @@ test("cadastro direto, confirmação e recusa compartilhada pela Executiva", asy
       name: "Representante",
       email: email(exec),
     };
-    s.sessions[sid] = { user: exec, expires: Date.now() + 600000 };
+    s.sessions[sid] = {
+      user: exec,
+      verified: true,
+      expires: Date.now() + 600000,
+    };
   });
   for (const k of [
     "GOOGLE_CLIENT_ID",
