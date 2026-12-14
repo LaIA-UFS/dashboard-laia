@@ -1,3 +1,5 @@
+import { fileTicket, verifyTicket } from "@/lib/portal/download";
+import { verifyOrigin, readForm } from "@/lib/portal/request";
 import { after } from "next/server";
 import { dispatch } from "@/lib/portal/dispatch";
 import { getSession } from "@/lib/auth/session";
@@ -24,13 +26,25 @@ export async function GET(request: Request) {
     const session = await getSession();
     if (!session) return json({ error: "Entre novamente." }, 401);
     const query = new URL(request.url).searchParams;
-    const file = query.get("file");
+    const opening = query.has("open");
+    const file = query.get(opening ? "open" : "file");
     if (file) {
       const doc = canOpen(
         session.state,
         current(session.state, session.sid),
         file,
       );
+      if (opening) {
+        const params = fileTicket(session.sid, doc.id, query.has("download"));
+        return new Response(null, {
+          status: 307,
+          headers: {
+            Location: "/api/portal?" + params.toString(),
+            "Cache-Control": "private, no-store",
+          },
+        });
+      }
+      verifyTicket(session.sid, query);
       const bytes = await readValue(doc.id, session.trial);
       if (!bytes) throw new Problem("Documento indisponível.", 404);
       return new Response(new Uint8Array(Buffer.from(bytes, "base64")), {
@@ -85,12 +99,8 @@ export async function POST(request: Request) {
   try {
     const session = await getSession();
     if (!session) return json({ error: "Entre novamente." }, 401);
-    const origin = request.headers.get("origin");
-    if (!origin || new URL(origin).host !== request.headers.get("host"))
-      throw new Problem();
-    if (Number(request.headers.get("content-length") || 0) > 3300000)
-      throw new Problem("O envio excede o limite de 3 MB.", 413);
-    const data = await request.formData();
+    verifyOrigin(request);
+    const data = await readForm(request, 3300000);
     const input = JSON.parse(String(data.get("input")));
     if (input?.viewer !== session.user.id)
       throw new Problem("A sessão mudou. Recarregue a página.", 409);

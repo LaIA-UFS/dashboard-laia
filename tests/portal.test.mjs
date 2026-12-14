@@ -268,6 +268,32 @@ test("PDF privado, leitura individual, envio coletivo sem duplicação", async (
   assert.equal(Object.keys(msg.recipients).length, 1);
   const id = msg.files[0].id,
     s = await readState();
+  const outside = { ...s.users[other], role: "EXECUTIVE" };
+  const recipient = { ...s.users[first], role: "EXECUTIVE" };
+  const copy = structuredClone(s);
+  copy.notices.push({
+    ...s.notices.find((n) => n.message === msg.id),
+    user: other,
+  });
+  copy.audit.unshift({
+    actor: "root",
+    target: msg.id,
+    text: "Mensagem enviada · Reservado",
+    at: msg.at,
+  });
+  for (const section of ["gestao", "mensagens", "notificacoes"]) {
+    const result = projectView(copy, outside, section);
+    assert.equal(result.messages.length, 0);
+    assert.ok(!result.notices.some((n) => n.message === msg.id));
+    assert.ok(!JSON.stringify(result.audit).includes("Reservado"));
+  }
+  assert.ok(!s.audit.some((row) => row.text.includes(a.subject)));
+  assert.throws(() => canOpen(s, outside, id), Problem);
+  assert.equal(canOpen(s, s.users.root, id).id, id);
+  assert.deepEqual(
+    Object.keys(projectView(s, recipient, "mensagens").messages[0].recipients),
+    [first],
+  );
   assert.equal(canOpen(s, s.users[first], id).name, "arquivo.pdf");
   assert.throws(() => canOpen(s, s.users[other], id), Problem);
   assert.equal(Buffer.from(await readValue(id), "base64").length, pdf.size);

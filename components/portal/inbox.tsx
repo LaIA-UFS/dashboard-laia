@@ -227,7 +227,7 @@ export function Inbox({ v, run, target }: Props) {
               Excluir para todos
             </button>
           )}
-          {admin && (
+          {message.sender === v.me.id && (
             <>
               <h2>Confirmações de leitura</h2>
               {Object.entries(message.recipients).map(([id, at]) => (

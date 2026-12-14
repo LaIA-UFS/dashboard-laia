@@ -1,12 +1,14 @@
+import { verifyOrigin, readJson } from "@/lib/portal/request";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/session";
-import { current } from "@/lib/portal/accounts";
+import { current, Problem } from "@/lib/portal/accounts";
 import { transact } from "@/lib/portal/store";
 const endpoint = z
   .string()
   .url()
   .max(2048)
   .refine((v) => {
+    if (!URL.canParse(v)) return false;
     const url = new URL(v);
     return (
       url.protocol === "https:" &&
@@ -20,12 +22,16 @@ const endpoint = z
   });
 export async function POST(r: Request) {
   const session = await getSession();
-  if (
-    !session ||
-    new URL(r.headers.get("origin") || "https://invalid.invalid").host !==
-      r.headers.get("host")
-  )
-    return new Response(null, { status: 403 });
+  if (!session) return new Response(null, { status: 403 });
+  let body: unknown;
+  try {
+    verifyOrigin(r);
+    body = await readJson(r);
+  } catch (e) {
+    return new Response(null, {
+      status: e instanceof Problem ? e.status : 400,
+    });
+  }
   const data = z
     .object({
       endpoint: endpoint.optional(),
@@ -37,7 +43,7 @@ export async function POST(r: Request) {
         .optional(),
       op: z.enum(["status", "enable", "disable"]),
     })
-    .safeParse(await r.json());
+    .safeParse(body);
   if (!data.success) return new Response(null, { status: 400 });
   const { op, endpoint: url, keys } = data.data;
   if (session.trial)
@@ -59,8 +65,9 @@ export async function POST(r: Request) {
     const user = current(s, sid).id;
     s.subscriptions = (s.subscriptions ?? []).filter(
       (p) =>
-        p.endpoint !== url &&
-        (p.sid !== sid || op === "disable") &&
+        (op === "disable"
+          ? p.sid !== sid || p.endpoint !== url
+          : p.endpoint !== url && p.sid !== sid) &&
         s.sessions[p.sid]?.expires > Date.now(),
     );
     if (keys && op === "enable")

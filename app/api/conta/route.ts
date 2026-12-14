@@ -1,3 +1,4 @@
+import { verifyOrigin, readJson } from "@/lib/portal/request";
 import { accountDirectory, accountRequest, limit } from "@/lib/portal/signup";
 import { freshState } from "@/lib/portal/directory";
 import { Problem } from "@/lib/portal/accounts";
@@ -6,14 +7,9 @@ const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 export async function POST(r: Request) {
   try {
-    if (
-      new URL(r.headers.get("origin") || "https://invalid.invalid").host !==
-        r.headers.get("host") ||
-      Number(r.headers.get("content-length")) > 4096
-    )
-      throw new Problem();
+    verifyOrigin(r);
     await limit(r.headers.get("x-forwarded-for")?.split(",")[0] || "local");
-    const input = await r.json();
+    const input = await readJson(r);
     await freshState();
     if (input.action === "directory")
       return json({ people: await accountDirectory() });

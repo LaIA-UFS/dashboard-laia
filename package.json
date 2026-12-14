@@ -6,6 +6,7 @@
     "node": "22.x"
   },
   "scripts": {
+    "security:check": "node --experimental-strip-types --test tests/*.test.mjs && node --env-file-if-exists=.env.local scripts/check-security.mjs && npm audit --audit-level=high",
     "dev": "next dev",
     "access:sync": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/access-sync.mjs",
     "test:portal": "node --experimental-strip-types --test tests/portal.test.mjs",

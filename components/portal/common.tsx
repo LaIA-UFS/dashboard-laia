@@ -308,7 +308,7 @@ export function Docs({ files }: { files: Attachment[] }) {
               {f.name}
             </button>
             <a
-              href={"/api/portal?file=" + f.id + "&download"}
+              href={"/api/portal?open=" + f.id + "&download"}
               className="flex items-center gap-1"
             >
               <Download size={14} />
@@ -319,7 +319,7 @@ export function Docs({ files }: { files: Attachment[] }) {
             <iframe
               className="h-[55vh] w-full"
               title={f.name}
-              src={"/api/portal?file=" + f.id}
+              src={"/api/portal?open=" + f.id}
             />
           )}
         </div>

@@ -595,7 +595,7 @@ export async function mutate(
         }
         if (!dest.includes(u.id))
           notify(s, u.id, "Mensagem enviada · " + a.subject, { message: id });
-        audit(s, u.id, id, "Mensagem enviada · " + a.subject);
+        audit(s, u.id, id, "Mensagem enviada");
         break;
       }
       case "meeting": {

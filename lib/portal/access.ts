@@ -9,8 +9,14 @@ import {
   type Task,
   type View,
   type Notice,
+  type Message,
 } from "./model.ts";
 
+export function participates(user: User, message: Message) {
+  return (
+    message.sender === user.id || Object.hasOwn(message.recipients, user.id)
+  );
+}
 export function visible(user: User, t: Task) {
   return canManage(user, t) || t.people.includes(user.id);
 }
@@ -86,10 +92,7 @@ export function canOpen(s: State, user: User, id: string) {
   if (event) return event.files.find((f) => f.id === id)!;
   const message = s.messages.find((m) => m.files.some((f) => f.id === id));
   check(
-    (task && visible(user, task)) ||
-      (message &&
-        (user.role === "EXECUTIVE" ||
-          Object.hasOwn(message.recipients, user.id))),
+    (task && visible(user, task)) || (message && participates(user, message)),
   );
   return (task ?? message)!.files.find((f) => f.id === id)!;
 }
@@ -148,11 +151,7 @@ export function projectView(s: State, user: User, section: string): View {
       (!n.event || events.some((e) => e.id === n.event)) &&
       (!n.task || ids.has(n.task)) &&
       (!n.message ||
-        s.messages.some(
-          (m) =>
-            m.id === n.message &&
-            (admin || Object.hasOwn(m.recipients, user.id)),
-        )),
+        s.messages.some((m) => m.id === n.message && participates(user, m))),
   );
   const showTasks = manage || section === "tarefas" || agenda;
   const people =
@@ -181,9 +180,9 @@ export function projectView(s: State, user: User, section: string): View {
   const messages =
     manage || section === "mensagens"
       ? s.messages
-          .filter((m) => admin || Object.hasOwn(m.recipients, user.id))
+          .filter((m) => participates(user, m))
           .map((m) =>
-            admin
+            m.sender === user.id
               ? m
               : { ...m, recipients: { [user.id]: m.recipients[user.id] } },
           )
@@ -235,6 +234,13 @@ export function projectView(s: State, user: User, section: string): View {
       approvals.filter((c) => !c.read).length,
     meetings: admin && (manage || section === "frequencia") ? s.meetings : [],
     countExcused: admin && s.countExcused,
-    audit: admin && manage ? s.audit : [],
+    audit:
+      admin && manage
+        ? s.audit.map((row) =>
+            row.text.startsWith("Mensagem enviada · ")
+              ? { ...row, text: "Mensagem enviada" }
+              : row,
+          )
+        : [],
   };
 }

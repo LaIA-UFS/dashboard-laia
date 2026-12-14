@@ -1,3 +1,4 @@
+import { verifyOrigin, readForm } from "@/lib/portal/request";
 import { randomInt, randomUUID, createHmac } from "node:crypto";
 import { z } from "zod";
 import { revalidateTag } from "next/cache";
@@ -54,12 +55,8 @@ async function handle(request?: Request) {
           revision: "0".repeat(64),
           ...state.testProfiles?.[id],
         });
-      check(
-        new URL(request.headers.get("origin") || "https://invalid.invalid")
-          .host === request.headers.get("host") &&
-          Number(request.headers.get("content-length")) < 3200000,
-      );
-      const f = await request.formData();
+      verifyOrigin(request);
+      const f = await readForm(request, 3199999);
       check(!f.has("action") && f.get("viewer") === id);
       const answer = profileAnswerSchema.parse(
         JSON.parse(String(f.get("answer"))),
@@ -99,13 +96,9 @@ async function handle(request?: Request) {
         login: u.email,
       });
     }
-    check(
-      new URL(request.headers.get("origin") || "https://invalid.invalid")
-        .host === request.headers.get("host") &&
-        Number(request.headers.get("content-length")) < 3200000,
-    );
+    verifyOrigin(request);
     if (!store) throw new Problem("Armazenamento do perfil indisponível.", 503);
-    const form = await request.formData();
+    const form = await readForm(request, 3199999);
     check(form.get("viewer") === id, "A sessão mudou. Recarregue o perfil.");
     const email = z
       .string()
