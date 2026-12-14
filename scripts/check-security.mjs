@@ -11,8 +11,9 @@ const indicators = [
   /(?:MFA_KEY|SESSION_SECRET|NOTION_(?:FORM_)?TOKEN|UPSTASH_REDIS_REST_TOKEN|KV_REST_API_TOKEN|GOOGLE_(?:REFRESH_TOKEN|CLIENT_SECRET)|VAPID_PRIVATE_KEY|CRON_SECRET)[ \t]*[:=][ \t]*["']?[A-Za-z0-9+_/.-]{22,}/,
   /(?:redis|rediss|postgresql):\/\/[^/\s]+:[^/\s]+@/i,
 ];
+import { privatePath } from "./private-path.mjs";
 const badPath =
-  /(?:^|\/)(?:\.env(?!\.example$)(?:\..*)?|\.npmrc|credentials.*\.json|client_secret.*\.json|.*\.(?:pem|key|p12|sqlite3?|sql|dump|bundle|bak))$|^public\/(?:members\/|.*\.(?:map|xlsx?|csv|pdf|zip|docx?))$/i;
+  /(?:^|\/)(?:\.env(?!\.example$)(?:\..*)?|\.npmrc|credentials.*\.json|client_secret.*\.json|.*\.(?:pem|key|p12|sqlite3?|sql|dump|bundle|bak))$|^public\/(?:.*\.(?:map|xlsx?|csv|pdf|zip|docx?))$/i;
 let findings = 0,
   historicalFixtures = 0;
 function check(data, scope, path) {
@@ -48,7 +49,7 @@ const files = git(
   .split("\0")
   .filter(Boolean);
 for (const file of files) {
-  if (badPath.test(file)) {
+  if (privatePath(file) || badPath.test(file)) {
     findings++;
     console.error("Caminho sensível na árvore atual");
   }
@@ -56,7 +57,7 @@ for (const file of files) {
 }
 const objects = git("rev-list", "--objects", "--all").trim().split("\n");
 for (const line of objects)
-  if (badPath.test(line.slice(41))) {
+  if (privatePath(line.slice(41)) || badPath.test(line.slice(41))) {
     findings++;
     console.error("Caminho sensível no histórico");
   }
@@ -86,6 +87,10 @@ for (const dir of ["public", ".next/static"]) {
   })) {
     if (!entry.isFile()) continue;
     assets++;
+    if (privatePath(join(entry.parentPath, entry.name))) {
+      findings++;
+      console.error("Diretório privado entre os arquivos públicos");
+    }
     if (entry.name.endsWith(".map")) {
       findings++;
       console.error("Source map público");
