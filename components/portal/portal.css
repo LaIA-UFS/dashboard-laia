@@ -162,3 +162,144 @@
     gap: 12px;
   }
 }
+
+@media (max-width: 767px) {
+  .portal .calendar-view {
+    gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .portal .calendar-view .bar {
+    align-items: center;
+  }
+  .portal .calendar-heading .primary {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+  .portal .calendar-controls.box {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    gap: 8px;
+  }
+  .portal .calendar-controls .bar {
+    gap: 6px;
+  }
+  .portal .calendar-modes {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    padding: 3px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    gap: 2px;
+  }
+  .portal .calendar-view .calendar-modes button {
+    padding: 0 2px;
+    min-height: 42px;
+    font-size: 13px;
+    border: 0;
+  }
+  .portal .calendar-modes .btn {
+    background: transparent;
+    color: var(--muted-foreground);
+  }
+  .portal .calendar-controls .bar > button {
+    min-height: 42px;
+    flex: 1;
+    font-size: 13px;
+  }
+  .portal .calendar-controls [aria-expanded="true"] {
+    border-color: #a78bfa;
+  }
+  .portal #calendar-filters {
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--card);
+  }
+  .portal #calendar-filters :is(label, select) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .portal .calendar-period {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 4px;
+    text-align: center;
+  }
+  .portal .calendar-period h2 {
+    font-size: clamp(13px, 3.8vw, 17px);
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+  }
+  .portal .calendar-period button {
+    height: 44px;
+    padding: 0;
+  }
+  .portal .calendar-month {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 10px 4px 5px;
+    gap: 3px 1px;
+  }
+  .portal .calendar-month small {
+    font-size: 12px;
+    padding-bottom: 4px;
+  }
+  .portal .calendar-month button {
+    justify-items: center;
+    align-content: center;
+    min-height: 46px;
+    gap: 4px;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 18px;
+  }
+  .portal .calendar-month strong {
+    font-weight: 500;
+  }
+  .portal .calendar-month [aria-current="date"] {
+    color: #c4b5fd;
+    border-color: #8b5cf6;
+  }
+  .portal .calendar-month [aria-pressed="true"] {
+    background: #6d40ce;
+    color: white;
+    box-shadow: none;
+  }
+  .portal .calendar-month [aria-pressed="true"] strong {
+    font-weight: 700;
+  }
+  .portal .calendar-view .agenda-row {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .portal .calendar-view .agenda-row strong {
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .portal .calendar-view #day-events h2 {
+    font-size: 16px;
+  }
+}
+
+@media (min-width: 768px) {
+  .portal .calendar-controls button[aria-controls="calendar-filters"],
+  .portal #calendar-filters > button {
+    display: none;
+  }
+}
+.portal .calendar-period h2,
+.portal #day-events h2 > span {
+  text-transform: none;
+}
+.portal .calendar-period h2::first-letter,
+.portal #day-events h2::first-letter {
+  text-transform: uppercase;
+}

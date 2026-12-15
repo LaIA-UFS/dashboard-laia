@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  SlidersHorizontal,
+} from "lucide-react";
 import { today, type CalendarEvent as Entry } from "@/lib/portal/model";
 import { manages } from "@/lib/portal/calendar";
 import {
@@ -38,6 +43,7 @@ export function Calendar({ v, run, target }: Props) {
     [id, open] = useState(target),
     [editing, edit] = useState(false),
     [all, setAll] = useState(false),
+    [expanded, expand] = useState(false),
     [filters, filter] = useState<Record<string, string>>({});
   const data = v.events || [],
     item = data.find((e) => e.id === id),
@@ -127,13 +133,18 @@ export function Calendar({ v, run, target }: Props) {
         : mode === "Dia"
           ? day(focus)
           : day(focus) + " – " + day(shift(focus, 29));
+  const count = Object.values(filters).filter(Boolean).length;
+  const selected = mode === "Mês" ? on(focus) : view;
   const teams = unique([...v.teams, ...data.map((e) => e.team || "Exec")]);
   return (
-    <div className="grid min-w-0 gap-5">
-      <div className="bar">
+    <div className="calendar-view grid min-w-0 gap-5">
+      <div className="bar calendar-heading">
         <div>
           <h1>Calendário</h1>
-          <small>Agenda da liga · Horário de Maceió</small>
+          <small>
+            <span className="hidden md:inline">Agenda da liga · </span>Horário
+            de Maceió
+          </small>
         </div>
         {v.me.role !== "MEMBER" && (
           <button
@@ -149,9 +160,9 @@ export function Calendar({ v, run, target }: Props) {
           </button>
         )}
       </div>
-      <section className="box">
+      <section className="box calendar-controls">
         <div className="bar">
-          <div className="flex flex-wrap gap-1">
+          <div className="calendar-modes flex flex-wrap gap-1">
             {["Mês", "Semana", "Dia", "Agenda"].map((m) => (
               <button
                 key={m}
@@ -163,58 +174,82 @@ export function Calendar({ v, run, target }: Props) {
               </button>
             ))}
           </div>
+          <button
+            className="btn md:hidden"
+            aria-controls="calendar-filters"
+            aria-expanded={expanded}
+            onClick={() => expand(!expanded)}
+          >
+            <SlidersHorizontal size={15} />
+            Filtros {count > 0 && "(" + count + ")"}
+          </button>
           <button className="btn" onClick={() => go(now)}>
             Hoje
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {(
-            [
-              ["team", "Diretoria", teams],
+        <div
+          id="calendar-filters"
+          className={expanded ? "grid gap-3" : "hidden gap-3 md:grid"}
+        >
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {(
               [
-                "project",
-                "Projeto",
-                v.projects.filter((p) => data.some((e) => e.project === p.id)),
-              ],
-              ["kind", "Tipo", Object.keys(icons)],
-              [
-                "owner",
-                "Responsável",
-                unique(data.flatMap((e) => [e.creator, ...e.people])).map(
-                  (id) => ({ id, name: v.names[id] }),
-                ),
-              ],
-            ] as [string, string, string[] | { id: string; name: string }[]][]
-          ).map(([key, label, options]) => (
-            <Pick
-              key={key}
-              name={key}
-              label={label}
-              empty="Todos"
-              options={options}
-              onChange={(value) => filter({ ...filters, [key]: value })}
-            />
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-          {teams.map((t) => (
-            <span key={t} style={{ color: color(t) }}>
-              ● {t}
-            </span>
-          ))}
+                ["team", "Diretoria", teams],
+                [
+                  "project",
+                  "Projeto",
+                  v.projects.filter((p) =>
+                    data.some((e) => e.project === p.id),
+                  ),
+                ],
+                ["kind", "Tipo", Object.keys(icons)],
+                [
+                  "owner",
+                  "Responsável",
+                  unique(data.flatMap((e) => [e.creator, ...e.people])).map(
+                    (id) => ({ id, name: v.names[id] }),
+                  ),
+                ],
+              ] as [string, string, string[] | { id: string; name: string }[]][]
+            ).map(([key, label, options]) => (
+              <Pick
+                key={key + ":" + (filters[key] || "")}
+                value={filters[key]}
+                name={key}
+                label={label}
+                empty="Todos"
+                options={options}
+                onChange={(value) => filter({ ...filters, [key]: value })}
+              />
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            {teams.map((t) => (
+              <span key={t} style={{ color: color(t) }}>
+                ● {t}
+              </span>
+            ))}
+          </div>
+          {count > 0 && (
+            <button className="btn md:hidden" onClick={() => filter({})}>
+              Limpar filtros
+            </button>
+          )}
         </div>
       </section>
-      <div className="bar">
+      <div className="bar calendar-period">
         <button className="btn" aria-label="Anterior" onClick={() => move(-1)}>
           <ChevronLeft size={16} />
         </button>
-        <h2 className="capitalize">{title}</h2>
+        <h2 className="capitalize" aria-live="polite">
+          {title}
+        </h2>
         <button className="btn" aria-label="Próximo" onClick={() => move(1)}>
           <ChevronRight size={16} />
         </button>
       </div>
       {mode === "Mês" && (
-        <div className="grid grid-cols-7 gap-1">
+        <div className="calendar-month grid grid-cols-7 gap-1">
           {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((d) => (
             <small key={d} className="text-center">
               {d}
@@ -225,6 +260,8 @@ export function Calendar({ v, run, target }: Props) {
             return (
               <button
                 key={d}
+                aria-current={d === now ? "date" : undefined}
+                aria-pressed={d === focus}
                 aria-label={day(d) + ", " + events.length + " registros"}
                 className={
                   "grid min-h-16 min-w-0 content-start rounded-lg border bg-card p-1 text-left text-xs md:min-h-24 md:p-2 " +
@@ -236,13 +273,29 @@ export function Calendar({ v, run, target }: Props) {
                 }
                 onClick={() => {
                   go(d);
-                  document
-                    .getElementById("day-events")
-                    ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                  if (window.matchMedia("(min-width: 768px)").matches)
+                    document
+                      .getElementById("day-events")
+                      ?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "nearest",
+                      });
                 }}
               >
                 <strong>{+d.slice(-2)}</strong>
-                <span className="flex flex-wrap gap-1 md:grid">
+                <span
+                  aria-hidden="true"
+                  className="flex h-1.5 items-center justify-center gap-0.5 md:hidden"
+                >
+                  {events.slice(0, 3).map((e) => (
+                    <i
+                      key={e.id}
+                      className="size-1.5 rounded-full"
+                      style={{ backgroundColor: color(e.team) }}
+                    />
+                  ))}
+                </span>
+                <span className="hidden gap-1 md:grid">
                   {events.slice(0, 3).map((e) => (
                     <span
                       key={e.id}
@@ -262,17 +315,27 @@ export function Calendar({ v, run, target }: Props) {
       )}
       <div className="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
         <section id="day-events" className="box">
-          <h2>
-            {mode === "Mês" || mode === "Dia"
-              ? day(focus)
-              : mode === "Semana"
-                ? "Nesta semana"
-                : "Próximos 30 dias"}
+          <h2 aria-live="polite">
+            {mode === "Mês" || mode === "Dia" ? (
+              <>
+                <span className="capitalize md:hidden">
+                  {new Date(focus).toLocaleDateString("pt-BR", {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                    timeZone: "UTC",
+                  })}
+                </span>
+                <span className="hidden md:inline">{day(focus)}</span>
+              </>
+            ) : mode === "Semana" ? (
+              "Nesta semana"
+            ) : (
+              "Próximos 30 dias"
+            )}
           </h2>
-          {(mode === "Mês" ? on(focus) : view).map(show)}
-          {!(mode === "Mês" ? on(focus) : view).length && (
-            <small>Nenhum compromisso neste período.</small>
-          )}
+          {selected.map(show)}
+          {!selected.length && <small>Nenhum compromisso neste período.</small>}
         </section>
         <aside className="box">
           <h2>A seguir</h2>
