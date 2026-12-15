@@ -1,3 +1,5 @@
+import { courseCounts } from "@/lib/courses";
+import { currentScore } from "@/lib/portal/performance";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { cache } from "react";
@@ -200,8 +202,16 @@ export const getDashboardData = cache(async (): Promise<DashboardData> => {
           } as RawMember),
         );
     }
+    const now = Date.now();
     for (const m of members) {
+      m.notaTecnica = null;
       const u = state.users[m.notionId ?? ""];
+      if (
+        u &&
+        (user.role === "EXECUTIVE" ||
+          u.teams.some((team) => user.teams.includes(team)))
+      )
+        m.notaTecnica = currentScore(state, u.id, now);
       if (u?.override || u?.local) {
         m.areasAtuacao = u.teams;
         m.status = u.position;
@@ -219,6 +229,7 @@ export const getDashboardData = cache(async (): Promise<DashboardData> => {
         rawMemberToMember({
           "Nome Completo": m.nome,
           Status: m.status,
+          "Nota Técnica": m.notaTecnica,
           "Áreas de atuação": m.areasAtuacao,
           "Projetos Atuais Em Andamento": m.projetosAtuais,
           "Projetos Finalizados": m.projetosFinalizados,
@@ -252,6 +263,33 @@ export const getDashboardData = cache(async (): Promise<DashboardData> => {
         },
       };
     }
+    const resumo = (database.analises?.resumo ?? []).filter(
+      (row) => row.Métrica !== "Média da nota técnica",
+    );
+    const scores: number[] = [];
+    const buckets = new Map<string, number[]>();
+    for (const m of members) {
+      if (m.notaTecnica === null) continue;
+      scores.push(m.notaTecnica);
+      const key = m.maturidade || "Não informada";
+      const group = buckets.get(key) ?? [];
+      group.push(m.notaTecnica);
+      buckets.set(key, group);
+    }
+    const mean = (values: number[]) =>
+      Number((values.reduce((a, b) => a + b, 0) / values.length).toFixed(1));
+    if (scores.length)
+      resumo.push({ Métrica: "Média da nota técnica", Valor: mean(scores) });
+    const analyses = {
+      ...database.analises,
+      resumo,
+      porCurso: courseCounts(members),
+      notaTecnicaPorMaturidade: [...buckets].map(([Maturidade, v]) => ({
+        Maturidade,
+        Respondentes: v.length,
+        "Nota Média": mean(v),
+      })),
+    };
     const membersByNameKey = new Map(
       members.map((member) => [
         normalizeNameKey(member.nomeOriginal),
@@ -275,9 +313,9 @@ export const getDashboardData = cache(async (): Promise<DashboardData> => {
         revision: createHash("sha256")
           .update(
             JSON.stringify({
-              members: database.membros,
+              members,
               projects: database.projetos,
-              analyses: database.analises,
+              analyses,
               formsStatus,
             }),
           )
@@ -288,7 +326,7 @@ export const getDashboardData = cache(async (): Promise<DashboardData> => {
       projects: database.projetos.map((project) =>
         rawProjectToProject(project, resolveMemberSlug),
       ),
-      analyses: rawAnalysesToAnalyses(database.analises),
+      analyses: rawAnalysesToAnalyses(analyses),
     };
   } catch (error) {
     throw toServiceError(error);

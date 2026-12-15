@@ -49,7 +49,7 @@ function formatList(items: string[], fallback = "Nao informado") {
 }
 
 function formatTechnicalScore(score: number | null) {
-  return typeof score === "number" ? `${score.toFixed(1)}/10` : "Sem nota";
+  return typeof score === "number" ? `${score.toFixed(1).replace(".",",")}/10` : "Dados insuficientes";
 }
 
 export function MemberSelector({

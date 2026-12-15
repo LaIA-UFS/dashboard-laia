@@ -1,3 +1,4 @@
+import { ledger, preserve, refreshScores } from "./performance.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { PDFDocument } from "pdf-lib";
@@ -97,9 +98,22 @@ const schema = z.discriminatedUnion("action", [
       .max(12),
   }),
   z.object({
+    action: z.literal("quality"),
+    id,
+    checks: z.array(z.boolean()).length(4),
+  }),
+  z.object({
     action: z.literal("advance"),
     id,
-    op: z.enum(["start", "review", "return", "approve", "note"]),
+    op: z.enum([
+      "start",
+      "review",
+      "return",
+      "approve",
+      "note",
+      "cancel",
+      "reopen",
+    ]),
     note: text,
   }),
   z.object({
@@ -363,7 +377,11 @@ export async function mutate(
           delete p.delivery;
           // Entregar tarefas em aberto que aguardavam o primeiro e-mail verificado.
           for (const task of s.tasks) {
-            if (task.stage === "Concluída" || !task.people.includes(p.id))
+            if (
+              task.cancelled ||
+              task.stage === "Concluída" ||
+              !task.people.includes(p.id)
+            )
               continue;
             if (
               s.jobs?.some(
@@ -457,7 +475,41 @@ export async function mutate(
         if (t && (t.due !== a.due || (t.time || "") !== fields.time))
           s.notices = s.notices.filter((n) => n.task !== t.id || !n.key);
         if (t) {
+          check(!t.cancelled);
+          const changed =
+            t.due !== a.due ||
+            (t.time || "") !== fields.time ||
+            t.people.join() !== a.people.join() ||
+            t.team !== a.team;
+          if (changed) {
+            check(
+              !t.finished ||
+                (admin && t.due === a.due && (t.time || "") === fields.time),
+              "Reabra a tarefa para alterar o prazo. Somente a Executiva pode transferir uma tarefa concluída.",
+            );
+            check(
+              admin || (!t.people.includes(u.id) && !a.people.includes(u.id)),
+              "Alterações na própria atribuição exigem a Executiva.",
+            );
+            if (t.finished && !t.completedBy) t.completedBy = [...t.people];
+            preserve(s, t, u.id, now);
+            audit(
+              s,
+              u.id,
+              t.id,
+              "Alteração de prazo ou atribuição · " +
+                t.due +
+                " " +
+                (t.time || "") +
+                " → " +
+                fields.due +
+                " " +
+                fields.time,
+            );
+          }
           const changes = ["Tarefa editada"];
+          if ((t.time || "") !== fields.time)
+            changes.push("horário · " + (fields.time || "fim do dia"));
           if (t.team !== a.team)
             changes.push("diretoria · " + (a.team || "Executiva"));
           if (t.project !== a.project)
@@ -513,9 +565,56 @@ export async function mutate(
             });
         break;
       }
+      case "quality": {
+        const t = s.tasks.find((t) => t.id === a.id);
+        check(
+          t &&
+            canManage(u, t) &&
+            !t.people.includes(u.id) &&
+            !t.completedBy?.includes(u.id) &&
+            !t.cancelled &&
+            t.stage === "Concluída" &&
+            t.finished,
+        );
+        const entries = (ledger(s).reviews[t.id] ??= []);
+        check(
+          !entries.some((x) => x.at >= t.finished!),
+          "Entrega já avaliada.",
+        );
+        t.evaluated = true;
+        entries.push({ at: now, actor: u.id, checks: a.checks });
+        audit(s, u.id, t.id, "Avaliação de entrega");
+        record(
+          s,
+          u,
+          t,
+          "Qualidade · " +
+            a.checks.filter(Boolean).length +
+            "/4 critérios atendidos: " +
+            a.checks.map((v) => (v ? "Sim" : "Não")).join(", "),
+        );
+        break;
+      }
       case "advance": {
         const t = s.tasks.find((t) => t.id === a.id);
-        check(t && visible(u, t));
+        check(t && !t.cancelled && visible(u, t));
+        if (a.op !== "note") preserve(s, t, u.id, now);
+        if (a.op === "cancel" || a.op === "reopen") {
+          check(
+            canManage(u, t) && !t.people.includes(u.id) && a.note,
+            "Informe o motivo. A ação exige outro gestor.",
+          );
+          check((a.op === "reopen") === (t.stage === "Concluída"));
+          if (a.op === "cancel") t.cancelled = now;
+          else {
+            t.stage = "Em andamento";
+            delete t.evaluated;
+            delete t.completedBy;
+            delete t.finished;
+            delete t.submitted;
+          }
+          audit(s, u.id, t.id, a.op + " · " + a.note);
+        }
         const manager = canManage(u, t);
         if (a.op === "start") {
           check(t.stage === "A fazer");
@@ -524,15 +623,18 @@ export async function mutate(
         if (a.op === "review") {
           check(t.stage === "Em andamento");
           t.stage = "Em revisão";
+          t.submitted = now;
         }
         if (a.op === "approve" || a.op === "return") {
           check(manager && t.stage === "Em revisão");
           if (a.op === "return") {
             check(a.note, "Informe a devolutiva.");
+            delete t.submitted;
             t.stage = "Em andamento";
           } else {
             t.stage = "Concluída";
             t.finished = now;
+            t.completedBy = [...t.people];
           }
         }
         if (a.op === "note") check(a.note, "Informe a atualização.");
@@ -541,6 +643,8 @@ export async function mutate(
           u,
           t,
           {
+            cancel: "Cancelada",
+            reopen: "Reaberta",
             start: "Em andamento",
             review: "Enviada para revisão",
             return: "Devolvida",
@@ -649,6 +753,11 @@ export async function mutate(
             "A reunião ainda não começou.",
           );
         const previous = meeting.records[a.person];
+        (ledger(s).attendance[meeting.id + "/" + a.person] ??= []).push({
+          actor: u.id,
+          until: now,
+          value: previous.status,
+        });
         meeting.records[a.person] = {
           actor: u.id,
           at: now,
@@ -740,6 +849,11 @@ export async function mutate(
         break;
       }
     }
+    if (
+      ["task", "advance", "quality", "attendance"].includes(a.action) &&
+      !(a.action === "advance" && a.op === "note")
+    )
+      refreshScores(s);
     if (["task", "meeting", "event", "advance"].includes(a.action))
       for (const person of active) reminders(s, person);
     return { ok: true };

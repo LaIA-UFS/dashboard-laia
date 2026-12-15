@@ -13,6 +13,7 @@ import {
   type PublicMemberProfile,
 } from "@/lib/forms/profile";
 import { technologyNames, communicationNames } from "@/lib/forms/skill-catalog";
+import {courseName} from "@/lib/courses";
 import catalog from "@/lib/forms/ufs-courses.json";
 import type { Person } from "@/lib/portal/model";
 import { color } from "./colors";
@@ -289,7 +290,7 @@ export function Profile({ me }: { me: Person }) {
                 Formação e disponibilidade
               </h2>
               {values({
-                Curso: p.course,
+                Curso: courseName(p.course)??undefined,
                 Matrícula: p.registration,
                 Período: p.period,
                 Disponibilidade: p.availability,

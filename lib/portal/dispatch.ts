@@ -75,7 +75,7 @@ async function send(s: State, j: Job) {
     );
   } else {
     const t = s.tasks.find((t) => t.id === j.task && t.people.includes(u.id));
-    if (!t || !u.email) return "failed";
+    if (!t || t.cancelled || !u.email) return "failed";
     const project = s.projects.find((p) => p.id === t.project)?.name;
     const title = j.assigned ? "Nova tarefa atribuída" : "Tarefa atualizada";
     const body = [

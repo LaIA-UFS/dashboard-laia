@@ -74,7 +74,12 @@ export function reminders(s: State, user: User) {
       });
   }
   for (const t of s.tasks) {
-    if (!t.due || t.stage === "Concluída" || !t.people.includes(user.id))
+    if (
+      t.cancelled ||
+      !t.due ||
+      t.stage === "Concluída" ||
+      !t.people.includes(user.id)
+    )
       continue;
 
     if (!overdue(t)) continue;
@@ -232,7 +237,11 @@ export function projectView(s: State, user: User, section: string): View {
       showTasks && !agenda
         ? manage
           ? tasks
-          : tasks.map((t) => ({ ...t, previousPeople: undefined }))
+          : tasks.map((t) => ({
+              ...t,
+              completedBy: undefined,
+              previousPeople: undefined,
+            }))
         : [],
     messages,
     notices: section === "notificacoes" ? notices : [],

@@ -1,3 +1,4 @@
+import {courseCounts} from "../courses.ts";
 import type { RawMember, RawProject, RawDashboardAnalyses } from "../types";
 
 export type NotionRow = Record<string, unknown> & { url: string };
@@ -142,7 +143,7 @@ export function buildNotionDatabase(
   if (scores.length) resumo.push({ "Métrica": "Média da nota técnica", Valor: scores.reduce((a, b) => a + b, 0) / scores.length });
   const analises: RawDashboardAnalyses = {
     resumo,
-    porCurso: counted("Curso").map(v => ({ Curso: v.label, Quantidade: v.value })),
+    porCurso: courseCounts(membros.map(m=>({curso:m.Curso}))),
     porDisponibilidade: counted("Disponibilidade").map(v => ({ Disponibilidade: v.label, Quantidade: v.value })),
     porMaturidade: counted("Maturidade").map(v => ({ Maturidade: v.label, Quantidade: v.value })),
     carreirasMaisCitadas: counted("Carreira").map(v => ({ Carreira: v.label, Quantidade: v.value })),

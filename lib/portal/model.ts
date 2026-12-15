@@ -35,12 +35,22 @@ export const stages = [
   "Concluída",
 ] as const;
 export const priorities = ["Baixa", "Média", "Alta", "Urgente"] as const;
+export const criteria = [
+  "Todos os itens solicitados foram entregues",
+  "Arquivos e links estão acessíveis",
+  "Formato e padrões solicitados foram respeitados",
+  "Verificações previstas foram aprovadas",
+];
 export interface Task {
+  evaluated?: boolean;
   id: string;
   creator: string;
   previousPeople?: string[];
   created: string;
   finished?: string;
+  submitted?: string;
+  completedBy?: string[];
+  cancelled?: string;
   title: string;
   description: string;
   team: string;
@@ -168,6 +178,7 @@ export type Job = {
   absenceWarning?: boolean;
 };
 export interface State {
+  performance?: import("./performance").Ledger;
   testProfiles?: Record<string, import("../forms/profile").ProfileAnswer>;
   claims?: Claim[];
   jobs?: Job[];
@@ -239,7 +250,7 @@ export function canManage(user: Person, t: Task) {
   );
 }
 export function overdue(t: Task, now = new Date()) {
-  if (!t.due || t.stage === "Concluída") return false;
+  if (t.cancelled || !t.due || t.stage === "Concluída") return false;
   return (
     now.getTime() >
     Date.parse(

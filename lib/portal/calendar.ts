@@ -61,7 +61,7 @@ export function calendar(s: State, u: User): Entry[] {
     }
   for (const t of s.tasks)
     if (
-      t.due &&
+      !t.cancelled && t.due &&
       (u.role === "EXECUTIVE" ||
         (u.role === "DIRECTOR" && u.teams.includes(t.team)) ||
         t.people.includes(u.id))

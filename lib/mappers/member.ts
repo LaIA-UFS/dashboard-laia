@@ -1,3 +1,4 @@
+import {courseName} from "../courses.ts";
 import type {
   ChartDatum,
   DashboardAnalyses,
@@ -202,7 +203,7 @@ export function rawMemberToMember(rawMember: RawMember): Member {
     disponibilidade: trimValue(rawMember.Disponibilidade),
     carreira: normalizeListField(rawMember.Carreira),
     maturidade: trimValue(rawMember.Maturidade),
-    curso: trimValue(rawMember.Curso),
+    curso: courseName(rawMember.Curso),
     entrada: trimValue(rawMember.Entrada),
     tempoLiga: trimValue(rawMember["Tempo de Liga"]),
     dataResposta,

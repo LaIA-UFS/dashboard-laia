@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useDeferredValue, useRef, useMemo, useState, useEffect } from "react";
 import { CalendarDays, Paperclip, Plus } from "lucide-react";
 import {
+  criteria,
   canManage,
   priorities,
   stages,
@@ -26,7 +27,24 @@ import {
 export function Tasks({ v, run, target }: Props) {
   const [open, select] = useState(target),
     [edit, editing] = useState(false);
-  const [filter, set] = useState<Record<string, string>>({});
+  const [filters, set] = useState<Record<string, string>>({});
+  const filter = useDeferredValue(filters);
+  const tools = useRef<HTMLFormElement>(null);
+  const [expanded, toggle] = useState(false);
+  const [clock, tick] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => tick(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const status = (t: Task) => (t.cancelled ? "Cancelada" : t.stage);
+  const groups = [...stages, "Cancelada"];
+  const activeFilters = Object.entries(filters).filter(
+    ([k, v]) => k !== "q" && v,
+  ).length;
+  const projects = useMemo(
+    () => new Map(v.projects.map((p) => [p.id, p.name])),
+    [v.projects],
+  );
   const [team, choose] = useState("");
   const task = v.tasks.find((t) => t.id === open);
   const member = v.me.role === "MEMBER";
@@ -40,9 +58,8 @@ export function Tasks({ v, run, target }: Props) {
     editing(true);
   };
   const names = (t: Task) => t.people.map((k) => v.names[k]).join(", ");
-  const project = (t: Task) =>
-    v.projects.find((p) => p.id === t.project)?.name || "Geral";
-  const late = (t: Task) => overdue(t);
+  const project = (t: Task) => projects.get(t.project) || "Geral";
+  const late = (t: Task) => overdue(t, clock);
   const list = v.tasks.filter(
     (t) =>
       (!filter.q || t.title.toLowerCase().includes(filter.q.toLowerCase())) &&
@@ -50,7 +67,7 @@ export function Tasks({ v, run, target }: Props) {
       (!filter.project || (t.project || "none") === filter.project) &&
       (!filter.person || t.people.includes(filter.person)) &&
       (!filter.priority || t.priority === filter.priority) &&
-      (!filter.stage || t.stage === filter.stage) &&
+      (!filter.stage || status(t) === filter.stage) &&
       (!filter.due || t.due === filter.due) &&
       (!filter.late || late(t)),
   );
@@ -69,7 +86,13 @@ export function Tasks({ v, run, target }: Props) {
         )}
       </div>
       <form
-        className="filters"
+        className="task-tools"
+        ref={tools}
+        onSubmit={(e) => {
+          e.preventDefault();
+          toggle(false);
+          (document.activeElement as HTMLElement)?.blur();
+        }}
         onChange={(e) =>
           set(
             Object.fromEntries(new FormData(e.currentTarget)) as Record<
@@ -80,44 +103,119 @@ export function Tasks({ v, run, target }: Props) {
         }
         onReset={() => set({})}
       >
-        <Field label="Buscar por título" name="q" type="search" />
-        <Pick
-          name="project"
-          label="Projeto"
-          empty="Todos"
-          options={[{ id: "none", name: "Geral" }, ...v.projects]}
-        />
-        <Pick name="team" label="Diretoria" empty="Todas" options={v.teams} />
-        <Pick
-          name="person"
-          label="Responsável"
-          empty="Todos"
-          options={owners}
-        />
-        <Pick
-          name="priority"
-          label="Prioridade"
-          empty="Todas"
-          options={[...priorities]}
-        />
-        <Pick name="stage" label="Status" empty="Todos" options={[...stages]} />
-        <Field name="due" label="Prazo" type="date" />
-        <div className="bar">
-          <label>
-            <input type="checkbox" name="late" /> Atrasadas
-          </label>
-          <button className="btn" type="reset">
-            Limpar
+        <div className="flex items-end gap-2">
+          <div className="flex-1">
+            <Field label="Buscar por título" name="q" type="search" />
+          </div>
+          <button
+            type="button"
+            className="btn md:hidden!"
+            aria-controls="task-options"
+            aria-expanded={expanded}
+            onClick={() => toggle(!expanded)}
+          >
+            Filtros{activeFilters ? " · " + activeFilters : ""}
           </button>
         </div>
+        <div
+          id="task-options"
+          className={"filters " + (!expanded ? "task-collapsed" : "")}
+        >
+          <Pick
+            name="project"
+            label="Projeto"
+            empty="Todos"
+            options={[{ id: "none", name: "Geral" }, ...v.projects]}
+          />
+          <Pick name="team" label="Diretoria" empty="Todas" options={v.teams} />
+          <Pick
+            name="person"
+            label="Responsável"
+            empty="Todos"
+            options={owners}
+          />
+          <Pick
+            name="priority"
+            label="Prioridade"
+            empty="Todas"
+            options={[...priorities]}
+          />
+          <Pick name="stage" label="Status" empty="Todos" options={groups} />
+          <Field name="due" label="Prazo" type="date" />
+          <div className="bar">
+            <label>
+              <input type="checkbox" name="late" /> Atrasadas
+            </label>
+            <button className="btn" type="reset">
+              Limpar
+            </button>
+          </div>
+          <button className="primary md:hidden!">Ver resultados</button>
+        </div>
       </form>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stages.map((stage, i) => {
-          const tasks = list.filter((t) => t.stage === stage);
+      <div className="task-quick grid grid-cols-2 gap-2 md:hidden">
+        {["Todas", "Atrasadas", ...groups].map((key) => {
+          const late = key === "Atrasadas",
+            stage = late || key === "Todas" ? "" : key;
+          const selected =
+            (filters.stage || "") === stage && !!filters.late === late;
+          if (key === "Cancelada" && !v.tasks.some((t) => t.cancelled))
+            return null;
+          return (
+            <button
+              key={key}
+              className="btn"
+              aria-pressed={selected}
+              onClick={() => {
+                const form = tools.current!;
+                form.querySelector<HTMLSelectElement>(
+                  "select[name=stage]",
+                )!.value = stage;
+                form.querySelector<HTMLInputElement>(
+                  "input[name=late]",
+                )!.checked = late;
+                set({ ...filters, stage, late: late ? "on" : "" });
+              }}
+            >
+              {key}
+              <span className="text-xs opacity-80">
+                {
+                  v.tasks.filter((t) =>
+                    late ? overdue(t, clock) : !stage || stage === status(t),
+                  ).length
+                }
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="bar md:hidden">
+        <span role="status">
+          {list.length} {list.length === 1 ? "tarefa" : "tarefas"}
+        </span>
+        {(activeFilters > 0 || filters.q) && (
+          <button
+            className="text-violet-200 min-h-11"
+            onClick={() => tools.current?.reset()}
+          >
+            Limpar filtros
+          </button>
+        )}
+      </div>
+      {!list.length && <Empty>Nenhuma tarefa encontrada</Empty>}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {groups.map((stage, i) => {
+          const tasks = list
+            .filter((t) => status(t) === stage)
+            .sort((a, b) => Number(late(b)) - Number(late(a)));
+          if (!tasks.length && (i === 4 || !list.length)) return null;
           return (
             <section
               key={stage}
-              className="space-y-3 rounded-xl border border-border/60 bg-secondary/25 p-3"
+              className={
+                "space-y-3 md:rounded-xl md:border md:border-border/60 md:bg-secondary/25 md:p-3 " +
+                (!tasks.length ? "hidden md:block" : "")
+              }
             >
               <div className="bar">
                 <h2 className="flex items-center gap-2">
@@ -129,6 +227,7 @@ export function Tasks({ v, run, target }: Props) {
                         "bg-blue-400",
                         "bg-violet-400",
                         "bg-emerald-400",
+                        "bg-zinc-500",
                       ][i]
                     }
                   />
@@ -141,7 +240,7 @@ export function Tasks({ v, run, target }: Props) {
                 <button
                   key={t.id}
                   onClick={() => select(t.id)}
-                  className="box w-full"
+                  className={"box task-card w-full " + (late(t) ? "late" : "")}
                 >
                   <div className="bar">
                     <small>
@@ -287,9 +386,9 @@ export function Tasks({ v, run, target }: Props) {
         <Modal title={task.title} close={close}>
           <div className="bar">
             <span>
-              {task.stage} · {task.priority}
+              {status(task)} · {task.priority}
             </span>
-            {canManage(v.me, task) && (
+            {!task.cancelled && canManage(v.me, task) && (
               <button className="btn" onClick={() => start(task)}>
                 Editar
               </button>
@@ -311,7 +410,79 @@ export function Tasks({ v, run, target }: Props) {
             </a>
           ))}
           <Docs files={task.files} />
-          {task.stage !== "Concluída" && (
+          {!task.cancelled &&
+            canManage(v.me, task) &&
+            !task.people.includes(v.me.id) && (
+              <>
+                {task.finished && !task.evaluated && (
+                  <details>
+                    <summary>Avaliar qualidade da entrega</summary>
+                    <form
+                      className="grid gap-3"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const data = new FormData(e.currentTarget);
+                        if (
+                          confirm(
+                            "Confirmar a avaliação definitiva desta entrega?",
+                          )
+                        )
+                          void run({
+                            action: "quality",
+                            id: task.id,
+                            checks: criteria.map(
+                              (_, i) => data.get(String(i)) === "sim",
+                            ),
+                          });
+                      }}
+                    >
+                      <small>
+                        Avalie apenas quando os quatro critérios puderem ser
+                        verificados. Cada sim vale 25%.
+                      </small>
+                      {criteria.map((label, i) => (
+                        <label key={label}>
+                          {label}
+                          <Required />
+                          <select required name={String(i)} defaultValue="">
+                            <option value="">Selecione</option>
+                            <option value="sim">Sim</option>
+                            <option value="nao">Não</option>
+                          </select>
+                        </label>
+                      ))}
+                      <button className="primary">Registrar avaliação</button>
+                    </form>
+                  </details>
+                )}
+                <details key={task.finished || "cancel"}>
+                  <summary>
+                    {task.finished ? "Reabrir tarefa" : "Cancelar tarefa"}
+                  </summary>
+                  <form
+                    className="grid gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (confirm("Confirmar alteração da tarefa?"))
+                        void run({
+                          action: "advance",
+                          id: task.id,
+                          op: task.finished ? "reopen" : "cancel",
+                          note: new FormData(e.currentTarget).get("reason"),
+                        });
+                    }}
+                  >
+                    <Field required label="Motivo" name="reason" />
+                    <button className="btn">
+                      {task.finished
+                        ? "Confirmar reabertura"
+                        : "Confirmar cancelamento"}
+                    </button>
+                  </form>
+                </details>
+              </>
+            )}
+          {!task.cancelled && task.stage !== "Concluída" && (
             <form
               className="grid gap-3"
               onSubmit={async (e) => {
@@ -319,7 +490,8 @@ export function Tasks({ v, run, target }: Props) {
                 const form = e.currentTarget;
                 const op = (
                   (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement
-                ).value;
+                )?.value;
+                if (!op) return;
                 if (
                   op === "approve" &&
                   !confirm("Aprovar a entrega e concluir a tarefa?")

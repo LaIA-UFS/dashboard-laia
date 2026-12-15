@@ -34,7 +34,7 @@
   font-size: 0.8rem;
   color: var(--muted-foreground);
 }
-.portal input:not([type="checkbox"]),
+.portal input:not([type="checkbox"], [type="file"]),
 .portal textarea,
 .portal select {
   display: block;
@@ -134,7 +134,7 @@
   .portal .filters {
     grid-template-columns: 1fr;
   }
-  .portal input:not([type="checkbox"]),
+  .portal input:not([type="checkbox"], [type="file"]),
   .portal select,
   .portal textarea {
     font-size: 16px;
@@ -302,4 +302,109 @@
 .portal .calendar-period h2::first-letter,
 .portal #day-events h2::first-letter {
   text-transform: uppercase;
+}
+
+.portal .task-tools {
+  display: grid;
+  gap: 12px;
+}
+.portal .task-card.late {
+  border-inline-start: 3px solid #fb7185;
+}
+.portal .task-card .bar small {
+  flex: 1;
+  min-width: 7rem;
+}
+.portal .task-card strong {
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.portal .task-quick button {
+  justify-content: space-between;
+}
+.portal .task-quick button[aria-pressed="true"] {
+  border-color: #a78bfa;
+  background: #8b5cf629;
+  color: #ddd6fe;
+}
+@media (max-width: 767px) {
+  .portal .task-collapsed {
+    display: none;
+  }
+  .portal .task-card {
+    padding: 14px;
+    gap: 9px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .portal .task-card .bar {
+    align-items: center;
+  }
+  .portal .task-card span:not(.tag) {
+    font-size: 13px;
+  }
+  .portal .task-card small {
+    font-size: 13px;
+  }
+  .portal .task-tools .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .portal .task-tools .filters > .bar {
+    grid-column: 1/-1;
+  }
+  .portal .task-tools .filters .btn {
+    width: auto;
+  }
+  .portal :is(.btn, .primary, summary),
+  .portal[data-slot="dialog-content"]
+    :is(button, a, label:has(input[type="checkbox"])) {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+  .portal :is(input:not([type="checkbox"], [type="file"]), select, textarea) {
+    font-size: 16px;
+    min-height: 44px;
+    max-width: 100%;
+    scroll-margin-block: 20px;
+  }
+  .portal[data-slot="dialog-content"] {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: 92dvh;
+    overscroll-behavior: contain;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .portal[data-slot="dialog-content"] form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .portal[data-slot="dialog-content"] [data-slot="dialog-close"] {
+    width: 44px;
+    top: 4px;
+    right: 4px;
+    display: grid;
+    place-items: center;
+  }
+}
+@media (max-width: 359px) {
+  .portal .task-tools .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.portal progress {
+  appearance: none;
+  border: 0;
+  height: 0.5rem;
+  background: var(--secondary);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.portal progress::-webkit-progress-bar {
+  background: var(--secondary);
+}
+.portal progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #7055ed, #b599ff);
+  border-radius: inherit;
+}
+.portal progress::-moz-progress-bar {
+  background: #a78bfa;
+  border-radius: inherit;
 }

@@ -1,3 +1,4 @@
+import {refreshScores} from "@/lib/portal/performance";
 import { scheduled, calendar } from "@/lib/portal/calendar";
 import { getNotionConfig } from "@/lib/notion/config";
 import { loadMemberProfile } from "@/lib/forms/notion-profile";
@@ -52,6 +53,7 @@ export async function GET(r: Request) {
     );
   }
   await transact((s) => {
+    refreshScores(s);
     for (const u of Object.values(s.users))
       if (u.status === "ACTIVE") reminders(s, u);
   });

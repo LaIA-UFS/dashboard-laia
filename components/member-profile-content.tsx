@@ -70,7 +70,7 @@ function renderParagraphs(items: string[], emptyLabel: string) {
 }
 
 function formatTechnicalScore(score: number | null) {
-  return typeof score === "number" ? `${score.toFixed(1)}/10` : "Sem nota";
+  return typeof score === "number" ? `${score.toFixed(1).replace(".",",")}/10` : "Dados insuficientes";
 }
 
 export function MemberProfileContent({

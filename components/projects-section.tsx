@@ -100,7 +100,7 @@ function getMaturidadeBadgeClass(maturidade?: string | null): string {
 }
 
 function formatTechnicalScore(score: number | null) {
-  return typeof score === "number" ? score.toFixed(1) : "Sem nota";
+  return typeof score === "number" ? score.toFixed(1).replace(".",",") : "Dados insuficientes";
 }
 
 export function ProjectsSection({
@@ -189,11 +189,6 @@ export function ProjectsSection({
     return members
       .filter((member) => member.projetosAtuais.length === 0)
       .sort((a, b) => {
-        const noteDiff = (b.notaTecnica ?? -1) - (a.notaTecnica ?? -1);
-        if (noteDiff !== 0) {
-          return noteDiff;
-        }
-
         const availabilityDiff =
           availabilityWeight(b.disponibilidade) -
           availabilityWeight(a.disponibilidade);

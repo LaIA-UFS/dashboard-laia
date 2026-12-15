@@ -107,7 +107,7 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
     {
       label: "Média da Nota Técnica",
       value: summaryMetrics.get("Média da nota técnica") ?? "—",
-      description: "Média entre respondentes avaliados",
+      description: "Últimos 90 dias · integrantes com dados suficientes",
       icon: BrainCircuit,
     },
   ];
@@ -152,7 +152,7 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                       <p className="mt-1 text-2xl font-semibold text-foreground">
                         {typeof card.value === "number" &&
                         card.label.includes("Média")
-                          ? card.value.toFixed(2)
+                          ? card.value.toFixed(1).replace(".",",")
                           : card.value}
                       </p>
                       <p className="mt-2 hidden text-sm leading-6 text-muted-foreground sm:block">
@@ -607,6 +607,7 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                   }}
                 >
                   <XAxis
+                    domain={[0, 10]}
                     type="number"
                     stroke="#94a3b8"
                     fontSize={isMobile ? 10 : 12}
@@ -634,7 +635,7 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
                       _: string,
                       item: { payload?: { respondentes?: number } },
                     ) => [
-                      `${value.toFixed(2)} pontos`,
+                      `${value.toFixed(1).replace(".",",")} pontos`,
                       `${item.payload?.respondentes ?? 0} respondentes`,
                     ]}
                   />

@@ -1,3 +1,4 @@
+import {courseCounts} from "../courses.ts";
 import type { RawMember, RawDashboardAnalyses } from "../types";
 import type { DashboardResponse } from "./response-store";
 
@@ -14,7 +15,7 @@ export function applyDashboardResponses<T extends { membros: RawMember[]; analis
   const summary = database.analises?.resumo?.filter(row => row["Métrica"] !== "Respostas no Forms") ?? [];
   return { ...database, membros, analises: { ...database.analises,
     resumo: [...summary, { "Métrica": "Respostas no Forms", Valor: membros.filter(member => member["Data de Resposta"]).length }],
-    porCurso: counts("Curso").map(([Curso, Quantidade]) => ({ Curso, Quantidade })),
+    porCurso: courseCounts(membros.map(m=>({curso:m.Curso}))),
     porDisponibilidade: counts("Disponibilidade").map(([Disponibilidade, Quantidade]) => ({ Disponibilidade, Quantidade })),
   } };
 }
