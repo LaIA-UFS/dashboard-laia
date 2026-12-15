@@ -7,6 +7,8 @@ import { manages } from "./calendar.ts";
 import { notify, visible, reminders } from "./access.ts";
 import {
   attendance,
+  canRecordAttendance,
+  stats,
   priorities,
   canManage,
   type User,
@@ -249,7 +251,10 @@ export async function mutate(
     );
     if (
       request &&
-      (a.action === "event" || a.action === "send" || a.action === "task")
+      (a.action === "event" ||
+        a.action === "send" ||
+        a.action === "task" ||
+        a.action === "meeting")
     ) {
       const key = u.id + "/" + request;
       if (s.requests?.[key]) return { ok: true };
@@ -599,7 +604,7 @@ export async function mutate(
         break;
       }
       case "meeting": {
-        check(admin);
+        check(canRecordAttendance(u));
         const list =
           a.kind === "Geral"
             ? active.map((p) => p.id)
@@ -634,9 +639,15 @@ export async function mutate(
         break;
       }
       case "attendance": {
-        check(admin);
+        check(canRecordAttendance(u));
         const meeting = s.meetings.find((m) => m.id === a.id);
-        check(meeting?.records[a.person]);
+        check(meeting && Object.hasOwn(meeting.records, a.person));
+        if (a.status === "Ausente")
+          check(
+            Date.parse(meeting.date + "T" + meeting.time + ":00-03:00") <=
+              Date.now(),
+            "A reunião ainda não começou.",
+          );
         const previous = meeting.records[a.person];
         meeting.records[a.person] = {
           actor: u.id,
@@ -645,6 +656,31 @@ export async function mutate(
           reason: a.reason,
           notes: a.notes,
         };
+        if (
+          !trial &&
+          a.status === "Ausente" &&
+          previous.status !== "Ausente" &&
+          stats(s.meetings, a.person, false).absent === 3
+        ) {
+          const jobs = (s.jobs ??= []);
+          const existing = jobs.find(
+            (j) => j.absenceWarning && j.user === a.person,
+          );
+          if (!existing)
+            jobs.push({
+              id: randomUUID(),
+              user: a.person,
+              absenceWarning: true,
+              status: "pending",
+              next: Date.now(),
+              tries: 0,
+            });
+          else if (existing.status === "failed") {
+            existing.status = "pending";
+            existing.next = Date.now();
+            existing.tries = 0;
+          }
+        }
         audit(
           s,
           u.id,

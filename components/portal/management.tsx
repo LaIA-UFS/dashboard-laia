@@ -23,6 +23,9 @@ import {
 } from "./common";
 import { Plus } from "lucide-react";
 
+const attendanceLabel = (status: string) =>
+  status === "Ausente" ? "Falta injustificada" : status;
+const situations = attendance.map((id) => ({ id, name: attendanceLabel(id) }));
 function Summary({ v, p }: { v: View; p: Person }) {
   const s = stats(v.meetings, p.id, v.countExcused);
   return (
@@ -32,7 +35,8 @@ function Summary({ v, p }: { v: View; p: Person }) {
         {s.called} convocações · {s.recorded} registros · {s.pending} pendentes
       </p>
       <p>
-        {s.present} presenças · {s.absent} faltas · {s.excused} justificadas
+        {s.present} presenças · {s.absent} injustificadas · {s.excused}{" "}
+        justificadas
       </p>
     </div>
   );
@@ -53,7 +57,8 @@ function History({ v, p }: { v: View; p: Person }) {
           .filter((m) => m.records[p.id])
           .map((m) => (
             <p key={m.id}>
-              {day(m.date)} · {m.title} · {m.records[p.id].status} ·{" "}
+              {day(m.date)} · {m.title} ·{" "}
+              {attendanceLabel(m.records[p.id].status)} ·{" "}
               {m.records[p.id].reason} {m.records[p.id].notes}
             </p>
           ))}
@@ -272,6 +277,17 @@ export function Frequency({ v, run }: Props) {
   const totals = new Map(
     v.people.map((p) => [p.id, stats(range, p.id, v.countExcused).absent]),
   );
+  const accumulated = new Map(
+    v.people.map((p) => [p.id, stats(v.meetings, p.id, false).absent]),
+  );
+  const flagged = v.people
+    .filter(
+      (p) =>
+        (accumulated.get(p.id) ?? 0) >= 3 &&
+        (!filter.person || filter.person === p.id) &&
+        (!filter.team || p.teams.includes(filter.team)),
+    )
+    .sort((a, b) => accumulated.get(b.id)! - accumulated.get(a.id)!);
   const list = range.flatMap((m) =>
     Object.entries(m.records).flatMap(([id, r]) => {
       const p = byId.get(id);
@@ -295,17 +311,58 @@ export function Frequency({ v, run }: Props) {
           Nova reunião
         </button>
       </div>
-      <label>
-        <input
-          type="checkbox"
-          checked={v.countExcused}
-          onChange={(e) => {
-            if (confirm("Recalcular a frequência de todos os integrantes?"))
-              void run({ action: "policy", count: e.target.checked });
-          }}
-        />{" "}
-        Incluir faltas justificadas no cálculo · pendências sempre excluídas
-      </label>
+      <section className="box">
+        <h2>Faltas injustificadas em reuniões</h2>
+        <p>
+          Abra o registro do integrante, selecione “Falta injustificada” e
+          salve. Pendências e faltas justificadas não contam para os alertas.
+        </p>
+        <small>
+          3 faltas · aviso por e-mail. 5 faltas · primeiro termo de alerta
+          indisciplinar. Acima de 5 · possíveis medidas mais graves.
+        </small>
+        {flagged.length > 0 && <strong>Acumulado de todo o histórico</strong>}
+        {flagged.map((p) => {
+          const n = accumulated.get(p.id)!;
+          const status = v.absenceWarnings?.[p.id];
+          return (
+            <div className="grid gap-1 border-t pt-2" key={p.id}>
+              <strong>
+                {p.name} · {n} faltas
+              </strong>
+              <span className={n >= 5 ? "text-rose-300" : "text-amber-300"}>
+                {n > 5
+                  ? "Avaliar medidas adicionais"
+                  : n === 5
+                    ? "Primeiro termo de alerta indisciplinar"
+                    : "Acompanhar frequência"}
+              </span>
+              <small>
+                {status === "sent"
+                  ? "Aviso enviado"
+                  : status === "pending"
+                    ? "Aviso na fila de envio"
+                    : status === "failed"
+                      ? "Aviso não enviado. Confira o e-mail do integrante."
+                      : "Sem envio registrado"}
+              </small>
+            </div>
+          );
+        })}
+      </section>
+      {v.me.role === "EXECUTIVE" && (
+        <label>
+          <input
+            type="checkbox"
+            checked={v.countExcused}
+            onChange={(e) => {
+              if (confirm("Recalcular a frequência de todos os integrantes?"))
+                void run({ action: "policy", count: e.target.checked });
+            }}
+          />{" "}
+          Incluir justificadas apenas no cálculo do percentual de presença
+        </label>
+      )}
       <form
         className="filters"
         onChange={(e) =>
@@ -340,9 +397,9 @@ export function Frequency({ v, run }: Props) {
           name="status"
           label="Situação"
           empty="Todas"
-          options={[...attendance]}
+          options={situations}
         />
-        <Field type="number" label="Mínimo de faltas" name="min" />
+        <Field type="number" label="Mínimo de injustificadas" name="min" />
         <button type="reset" className="btn">
           Limpar
         </button>
@@ -358,8 +415,12 @@ export function Frequency({ v, run }: Props) {
         render={({ m, r, p }) => (
           <details className="box" key={m.id + p.id + r.at}>
             <summary>
-              {p.name} · {r.status} · {m.title} · {day(m.date)} às {m.time}
+              {p.name} · {attendanceLabel(r.status)} · {m.title} · {day(m.date)}{" "}
+              às {m.time}
             </summary>
+            <strong>
+              Faltas injustificadas acumuladas · {accumulated.get(p.id)}
+            </strong>
             <p>
               {m.kind} {m.team} · {m.description} {m.notes}
             </p>
@@ -380,7 +441,7 @@ export function Frequency({ v, run }: Props) {
                 required
                 label="Frequência"
                 name="status"
-                options={[...attendance]}
+                options={situations}
                 value={r.status}
               />
               <Field

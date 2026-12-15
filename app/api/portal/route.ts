@@ -114,9 +114,15 @@ export async function POST(request: Request) {
     const result = await mutate(session.sid, input, files, session.trial);
     if (
       !session.trial &&
-      ["meeting", "event", "task", "send", "advance", "approval"].includes(
-        input.action,
-      )
+      [
+        "attendance",
+        "meeting",
+        "event",
+        "task",
+        "send",
+        "advance",
+        "approval",
+      ].includes(input.action)
     )
       after(dispatch);
     return json(result);

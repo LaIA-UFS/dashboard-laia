@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { identity, check } from "./accounts.ts";
 import {
   canManage,
+  canRecordAttendance,
   overdue,
   type State,
   type User,
@@ -111,7 +112,8 @@ export function projectView(s: State, user: User, section: string): View {
       "calendario",
     ].includes(section),
   );
-  check(admin || (!manage && section !== "frequencia"));
+  const frequency = section === "frequencia";
+  check(frequency ? canRecordAttendance(user) : admin || !manage);
   const tasks = s.tasks.filter((t) => visible(user, t));
   const ids = new Set(tasks.map((t) => t.id));
   const approvals = admin
@@ -158,13 +160,15 @@ export function projectView(s: State, user: User, section: string): View {
     section === "contador" ||
     section === "notificacoes" ||
     member ||
-    (!admin && !showTasks)
+    (!admin && !showTasks && !frequency)
       ? []
       : Object.values(s.users)
           .filter(
             (u) =>
               u.id !== "root" &&
-              (admin || u.teams.some((t) => user.teams.includes(t))),
+              (admin ||
+                frequency ||
+                u.teams.some((t) => user.teams.includes(t))),
           )
           .map((u) =>
             admin
@@ -174,7 +178,9 @@ export function projectView(s: State, user: User, section: string): View {
                   since: "",
                   duty: "",
                   pending: false,
-                  teams: u.teams.filter((t) => user.teams.includes(t)),
+                  teams: frequency
+                    ? u.teams
+                    : u.teams.filter((t) => user.teams.includes(t)),
                 },
           );
   const messages =
@@ -199,18 +205,19 @@ export function projectView(s: State, user: User, section: string): View {
   if (agenda)
     for (const e of events)
       for (const id of [e.creator, ...e.people]) if (s.users[id]) names.add(id);
-  if (admin) names.add("root");
+  if (admin || frequency) names.add("root");
   return {
     approvals: admin && section === "notificacoes" ? approvals : undefined,
     events: agenda ? events : undefined,
     me: identity(user),
     people,
     names: Object.fromEntries([...names].map((id) => [id, s.users[id].name])),
-    teams: admin
-      ? s.teams
-      : member
-        ? [...new Set(tasks.map((t) => t.team).filter(Boolean))]
-        : user.teams,
+    teams:
+      admin || frequency
+        ? s.teams
+        : member
+          ? [...new Set(tasks.map((t) => t.team).filter(Boolean))]
+          : user.teams,
     projects: showTasks
       ? s.projects
           .filter(
@@ -232,8 +239,15 @@ export function projectView(s: State, user: User, section: string): View {
     unread:
       notices.filter((n) => !n.read).length +
       approvals.filter((c) => !c.read).length,
-    meetings: admin && (manage || section === "frequencia") ? s.meetings : [],
-    countExcused: admin && s.countExcused,
+    meetings: frequency || (admin && manage) ? s.meetings : [],
+    absenceWarnings: frequency
+      ? Object.fromEntries(
+          (s.jobs ?? [])
+            .filter((j) => j.absenceWarning)
+            .map((j) => [j.user, j.status]),
+        )
+      : undefined,
+    countExcused: (admin || frequency) && s.countExcused,
     audit:
       admin && manage
         ? s.audit.map((row) =>

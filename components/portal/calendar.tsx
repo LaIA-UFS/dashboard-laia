@@ -5,7 +5,11 @@ import {
   Plus,
   SlidersHorizontal,
 } from "lucide-react";
-import { today, type CalendarEvent as Entry } from "@/lib/portal/model";
+import {
+  canRecordAttendance,
+  today,
+  type CalendarEvent as Entry,
+} from "@/lib/portal/model";
 import { manages } from "@/lib/portal/calendar";
 import {
   Modal,
@@ -274,12 +278,10 @@ export function Calendar({ v, run, target }: Props) {
                 onClick={() => {
                   go(d);
                   if (window.matchMedia("(min-width: 768px)").matches)
-                    document
-                      .getElementById("day-events")
-                      ?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "nearest",
-                      });
+                    document.getElementById("day-events")?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "nearest",
+                    });
                 }}
               >
                 <strong>{+d.slice(-2)}</strong>
@@ -381,7 +383,7 @@ export function Calendar({ v, run, target }: Props) {
               Abrir card
             </a>
           )}
-          {item.source === "meeting" && admin && (
+          {item.source === "meeting" && canRecordAttendance(v.me) && (
             <a className="btn" href="/frequencia">
               Frequência
             </a>

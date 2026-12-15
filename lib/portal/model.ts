@@ -64,6 +64,12 @@ export interface Message {
   files: Attachment[];
   recipients: Record<string, string | null>;
 }
+export function canRecordAttendance(user: Person) {
+  return (
+    user.role === "EXECUTIVE" ||
+    (user.role === "DIRECTOR" && user.teams.includes("DHO"))
+  );
+}
 export const attendance = [
   "Pendente",
   "Presente",
@@ -159,6 +165,7 @@ export type Job = {
   reminder?: string;
   sentAt?: string;
   assigned?: boolean;
+  absenceWarning?: boolean;
 };
 export interface State {
   testProfiles?: Record<string, import("../forms/profile").ProfileAnswer>;
@@ -183,6 +190,7 @@ export interface State {
   countExcused: boolean;
 }
 export interface View {
+  absenceWarnings?: Record<string, string>;
   approvals?: {
     id: string;
     name: string;
