@@ -14,7 +14,6 @@ import {
 } from "recharts";
 import {
   BarChart3,
-  BrainCircuit,
   Clock3,
   FileSearch,
   GraduationCap,
@@ -104,12 +103,6 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
       description: "Respostas válidas para análise",
       icon: FileSearch,
     },
-    {
-      label: "Média da Nota Técnica",
-      value: summaryMetrics.get("Média da nota técnica") ?? "—",
-      description: "Últimos 90 dias · integrantes com dados suficientes",
-      icon: BrainCircuit,
-    },
   ];
 
   const courseData = analyses.byCourse;
@@ -118,8 +111,6 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
   const maturityData = analyses.byMaturity;
   const techData = analyses.topTechs.slice(0, 12);
   const attributeData = analyses.topAttributes.slice(0, 6);
-  const technicalScoreData = analyses.technicalScoreByMaturity;
-
   return (
     <div className="space-y-4">
       <div className="flex w-full flex-wrap items-center gap-2">
@@ -577,85 +568,6 @@ export function StatsCharts({ members, analyses }: StatsChartsProps) {
           </CardContent>
         </Card>
 
-        <Card className="border-primary/20 bg-card/50 md:col-span-2 lg:col-span-7">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-lg sm:text-lg">
-              <BrainCircuit className="h-5 w-5 text-primary" />
-              Nota Técnica por Maturidade
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <MobileChart
-              data={technicalScoreData}
-              label={(row) => row.maturidade}
-              value={(row) => row.notaMedia}
-            >
-              <ChartContainer
-                config={{
-                  notaMedia: { label: "Nota média", color: "#425bff" },
-                }}
-                className="h-[270px] w-full sm:h-[290px]"
-              >
-                <BarChart
-                  data={technicalScoreData}
-                  layout="vertical"
-                  margin={{
-                    top: 5,
-                    right: 10,
-                    left: 8,
-                    bottom: 5,
-                  }}
-                >
-                  <XAxis
-                    domain={[0, 10]}
-                    type="number"
-                    stroke="#94a3b8"
-                    fontSize={isMobile ? 10 : 12}
-                  />
-                  <YAxis
-                    dataKey="maturidade"
-                    type="category"
-                    stroke="#94a3b8"
-                    fontSize={isMobile ? 10 : 12}
-                    width={isMobile ? 94 : 180}
-                    tickFormatter={(value) =>
-                      truncateLabel(String(value), isMobile ? 15 : 28)
-                    }
-                    interval={0}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#342ee0",
-                      border: "1px solid #0e0a4b",
-                      borderRadius: "8px",
-                      color: "#fff",
-                    }}
-                    formatter={(
-                      value: number,
-                      _: string,
-                      item: { payload?: { respondentes?: number } },
-                    ) => [
-                      `${value.toFixed(1).replace(".",",")} pontos`,
-                      `${item.payload?.respondentes ?? 0} respondentes`,
-                    ]}
-                  />
-                  <Bar
-                    dataKey="notaMedia"
-                    radius={[0, 4, 4, 0]}
-                    isAnimationActive={false}
-                  >
-                    {technicalScoreData.map((_, index) => (
-                      <Cell
-                        key={`score-${index}`}
-                        fill={COLORS[index % COLORS.length]}
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ChartContainer>
-            </MobileChart>
-          </CardContent>
-        </Card>
       </div>
     </div>
   );

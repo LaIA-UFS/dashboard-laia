@@ -31,7 +31,13 @@ async function request(body?: FormData) {
   if (!r.ok) throw Error(result.error);
   return result;
 }
-export function Profile({ me }: { me: Person }) {
+export function Profile({
+  me,
+  technicalScore,
+}: {
+  me: Person;
+  technicalScore: number | null;
+}) {
   const [broken, hide] = useState("");
   const [p, set] = useState<Data>(),
     [edit, toggle] = useState(false),
@@ -271,6 +277,19 @@ export function Profile({ me }: { me: Person }) {
         </header>
         {!edit ? (
           <>
+            {me.id !== "root" && (
+              <section className="box">
+                <h2>Nota técnica</h2>
+                <strong className="text-3xl text-violet-200">
+                  {technicalScore === null
+                    ? "Dados insuficientes"
+                    : `${technicalScore.toFixed(1).replace(".",",")} / 10`}
+                </strong>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Calculada automaticamente com base nos registros dos últimos 90 dias.
+                </p>
+              </section>
+            )}
             <section className="box">
               <h2>
                 <Contact className="mr-2 inline" size={18} />

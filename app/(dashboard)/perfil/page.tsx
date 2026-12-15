@@ -1,7 +1,10 @@
 import { requireUser } from "@/lib/auth/session";
+import { currentScore } from "@/lib/portal/performance";
 import { Profile } from "@/components/portal/profile";
 export const metadata = { title: "Meu perfil | LaIAMAP" };
 export default async function Page() {
-  const { user } = await requireUser();
-  return <Profile me={user} />;
+  const { user, state } = await requireUser();
+  const technicalScore =
+    user.id === "root" ? null : currentScore(state, user.id, Date.now());
+  return <Profile me={user} technicalScore={technicalScore} />;
 }

@@ -99,8 +99,23 @@ function getMaturidadeBadgeClass(maturidade?: string | null): string {
   }
 }
 
-function formatTechnicalScore(score: number | null) {
-  return typeof score === "number" ? score.toFixed(1).replace(".",",") : "Dados insuficientes";
+function availabilityWeight(value: string | null) {
+  const text = value?.toLowerCase() ?? "";
+  if (text.includes("9 a 12") || text.includes("mais")) return 3;
+  if (text.includes("6 a 8")) return 2;
+  if (text.includes("menos")) return 1;
+  return 0;
+}
+
+function compareMembersForProjectPriority(a: Member, b: Member) {
+  const scoreDiff = (b.notaTecnica ?? -1) - (a.notaTecnica ?? -1);
+  if (scoreDiff !== 0) return scoreDiff;
+
+  const availabilityDiff =
+    availabilityWeight(b.disponibilidade) - availabilityWeight(a.disponibilidade);
+  if (availabilityDiff !== 0) return availabilityDiff;
+
+  return a.nome.localeCompare(b.nome, "pt-BR");
 }
 
 export function ProjectsSection({
@@ -159,7 +174,7 @@ export function ProjectsSection({
   const futureProjectsStats = analyses.interestProjects.slice(0, 8);
 
   const membersByProjectCount = useMemo(() => {
-    return members.reduce<Record<number, Member[]>>((acc, member) => {
+    const groups = members.reduce<Record<number, Member[]>>((acc, member) => {
       const count = Math.min(member.projetosAtuais.length, 2);
 
       if (!acc[count]) {
@@ -169,6 +184,8 @@ export function ProjectsSection({
       acc[count].push(member);
       return acc;
     }, {});
+    Object.values(groups).forEach((group) => group.sort(compareMembersForProjectPriority));
+    return groups;
   }, [members]);
 
   const sortedCounts = useMemo(() => {
@@ -176,30 +193,6 @@ export function ProjectsSection({
       .map(Number)
       .sort((a, b) => a - b);
   }, [membersByProjectCount]);
-
-  const placementCandidates = useMemo(() => {
-    const availabilityWeight = (value: string | null) => {
-      const text = value?.toLowerCase() ?? "";
-      if (text.includes("9 a 12") || text.includes("mais")) return 3;
-      if (text.includes("6 a 8")) return 2;
-      if (text.includes("menos")) return 1;
-      return 0;
-    };
-
-    return members
-      .filter((member) => member.projetosAtuais.length === 0)
-      .sort((a, b) => {
-        const availabilityDiff =
-          availabilityWeight(b.disponibilidade) -
-          availabilityWeight(a.disponibilidade);
-        if (availabilityDiff !== 0) {
-          return availabilityDiff;
-        }
-
-        return a.nome.localeCompare(b.nome, "pt-BR");
-      })
-      .slice(0, 9);
-  }, [members]);
 
   const stalledProjectsCount =
     (statusSummary["Suspenso"] || 0) + (statusSummary["Não iniciado"] || 0);
@@ -595,12 +588,6 @@ export function ProjectsSection({
                         >
                           {getMaturidadeLabel(member.maturidade)}
                         </Badge>
-                        <Badge
-                          variant="outline"
-                          className="border-white/10 bg-black/10 px-2.5 py-0.5 text-sm text-white/80"
-                        >
-                          Nota {formatTechnicalScore(member.notaTecnica)}
-                        </Badge>
                       </div>
 
                       <p className="mb-3 text-sm text-muted-foreground">
@@ -682,13 +669,6 @@ export function ProjectsSection({
                     className={`px-3 py-1 text-sm ${getMaturidadeBadgeClass(selectedMember.maturidade)}`}
                   >
                     {getMaturidadeLabel(selectedMember.maturidade)}
-                  </Badge>
-                  <Badge
-                    variant="outline"
-                    className="border-white/10 bg-black/10 px-3 py-1 text-sm text-white/80"
-                  >
-                    Nota Técnica:{" "}
-                    {formatTechnicalScore(selectedMember.notaTecnica)}
                   </Badge>
                   {selectedMember.status && (
                     <Badge

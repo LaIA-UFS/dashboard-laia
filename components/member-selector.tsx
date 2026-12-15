@@ -48,10 +48,6 @@ function formatList(items: string[], fallback = "Nao informado") {
   return items.length > 0 ? items.join(", ") : fallback;
 }
 
-function formatTechnicalScore(score: number | null) {
-  return typeof score === "number" ? `${score.toFixed(1).replace(".",",")}/10` : "Dados insuficientes";
-}
-
 export function MemberSelector({
   members,
   selectedMember,
@@ -196,12 +192,6 @@ export function MemberSelector({
                     <span className="text-muted-foreground">Disponibilidade:</span>{" "}
                     <span className="font-medium text-foreground">
                       {selectedMember.disponibilidade ?? "Nao informado"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Nota técnica:</span>{" "}
-                    <span className="font-medium text-foreground">
-                      {formatTechnicalScore(selectedMember.notaTecnica)}
                     </span>
                   </div>
                   <div>
