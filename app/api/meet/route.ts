@@ -1,3 +1,5 @@
+import { auditScopes, syncSheet } from "@/lib/portal/sheet";
+import { after } from "next/server";
 import { NextRequest, NextResponse } from "next/server";
 import { randomBytes, createHash } from "node:crypto";
 import { sealData, unsealData } from "iron-session";
@@ -77,12 +79,20 @@ export async function POST(req: NextRequest) {
       }
     }
     const dest = origin() + (institution ? "/frequencia" : "/perfil");
+    if (req.nextUrl.searchParams.has("sync")) {
+      check(institution && session.state.sheetAccess);
+      await syncSheet();
+      return NextResponse.redirect(dest, 303);
+    }
     if (req.nextUrl.searchParams.has("remove")) {
       await transact((s) => {
         const u = current(s, session.sid);
         if (institution) {
           check(u.role === "EXECUTIVE");
           delete s.meetToken;
+          delete s.sheetAccess;
+          delete s.sheetResult;
+          delete s.sheetLease;
         } else {
           delete u.googleId;
           delete u.googleEmail;
@@ -91,7 +101,10 @@ export async function POST(req: NextRequest) {
       });
       return NextResponse.redirect(dest, 303);
     }
-    if (!process.env.GOOGLE_MEET_CLIENT_ID || !process.env.GOOGLE_MEET_CLIENT_SECRET)
+    if (
+      !process.env.GOOGLE_MEET_CLIENT_ID ||
+      !process.env.GOOGLE_MEET_CLIENT_SECRET
+    )
       return NextResponse.redirect(dest + "?google=config", 303);
     const state = randomBytes(32).toString("base64url"),
       verifier = randomBytes(48).toString("base64url");
@@ -100,7 +113,15 @@ export async function POST(req: NextRequest) {
       client_id: process.env.GOOGLE_MEET_CLIENT_ID,
       redirect_uri: redirectUri(),
       response_type: "code",
-      scope: "openid email" + (institution ? " " + scope : ""),
+      scope:
+        "openid email" +
+        (institution
+          ? " " +
+            [
+              scope,
+              ...(process.env.ATTENDANCE_SHEET_ID ? auditScopes : []),
+            ].join(" ")
+          : ""),
       access_type: institution ? "offline" : "online",
       prompt: institution ? "consent select_account" : "select_account",
       state,
@@ -168,6 +189,10 @@ export async function GET(req: NextRequest) {
             token.refresh_token &&
             token.scope?.split(" ").includes(scope),
         );
+        s.sheetAccess =
+          !!process.env.ATTENDANCE_SHEET_ID &&
+          auditScopes.every((x) => token.scope?.split(" ").includes(x));
+        delete s.sheetResult;
         s.meetToken = await sealData(
           { refresh: token.refresh_token },
           { ...config(), ttl: 0 },
@@ -194,6 +219,7 @@ export async function GET(req: NextRequest) {
           : "Conta Google verificada",
       );
     });
+    if (institution) after(syncSheet);
     dest += "?google=ok";
   } catch {
     dest += "?google=erro";

@@ -878,6 +878,14 @@ export async function mutate(
             !m.sample &&
               Object.values(m.records).every((r) => !r.history?.length) &&
               a.end > a.start &&
+              (!m.link ||
+                !s.meetings.some(
+                  (x) =>
+                    x.id !== m.id &&
+                    !x.cancelled &&
+                    x.link === m.link &&
+                    x.date + "T" + x.time === a.start,
+                )) &&
               valid(a.people) &&
               Object.values(m.records).every(
                 (r) => r.status === "Pendente" || r.status === "Não convocado",
@@ -1018,8 +1026,9 @@ export async function mutate(
             check(
               a.status !== "Ausente" ||
                 (!m.optional &&
+                  r.status !== "Não convocado" &&
                   endOf(m) <= Date.now() &&
-                  (!m.link || m.sample) &&
+                  (!m.link || (m.sample && m.sync === "Processada")) &&
                   eligible(s.users[k], m.date)),
               "Ausência não elegível ou coleta pendente.",
             );

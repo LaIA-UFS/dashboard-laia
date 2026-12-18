@@ -243,6 +243,10 @@ export type Job = {
 };
 export interface State {
   meetToken?: string;
+  sheetLease?: number;
+  sheetPending?: boolean;
+  sheetAccess?: boolean;
+  sheetResult?: { ok: boolean; message: string; at: number };
   rules?: Rules;
   performance?: import("./performance").Ledger;
   testProfiles?: Record<string, import("../forms/profile").ProfileAnswer>;
@@ -269,6 +273,8 @@ export interface State {
 export interface View {
   rules?: Rules;
   meetConnected?: boolean;
+  sheetAccess?: boolean;
+  sheetResult?: State["sheetResult"];
   absenceWarnings?: Record<string, string>;
   approvals?: {
     id: string;

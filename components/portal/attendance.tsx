@@ -160,6 +160,18 @@ export function Individual({ v, run }: Props) {
           return (
             <p key={month}>
               {month} · {result.rate} · {result.absent} injustificadas
+              {result.present + result.absent > 0 && (
+                <progress
+                  aria-label={"Frequência em " + month}
+                  className="block w-full accent-violet-400"
+                  value={result.present}
+                  max={
+                    result.present +
+                    result.absent +
+                    (v.countExcused ? result.excused : 0)
+                  }
+                />
+              )}
             </p>
           );
         })}
@@ -221,6 +233,33 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
           >
             <button className="btn">
               {v.meetConnected ? "Desconectar" : "Conectar conta institucional"}
+            </button>
+          </form>
+        )}
+        <h3>Planilha de auditoria</h3>
+        <p>
+          {v.sheetAccess
+            ? v.sheetResult
+              ? v.sheetResult.message + " · " + when(v.sheetResult.at)
+              : "Sincronização pendente"
+            : "Aguardando autorização da conta institucional"}
+        </p>
+        <small>
+          A conexão institucional usa o Meet para ler sessões, o Drive para
+          verificar permissões e o Sheets para atualizar apenas a planilha de
+          assiduidade. Não exportamos anexos, justificativas ou notas.
+        </small>
+        {v.me.role === "EXECUTIVE" && !v.me.trial && v.meetConnected && (
+          <form
+            method="post"
+            action={
+              v.sheetAccess
+                ? "/api/meet?institution&sync"
+                : "/api/meet?institution"
+            }
+          >
+            <button className="btn">
+              {v.sheetAccess ? "Sincronizar agora" : "Autorizar planilha"}
             </button>
           </form>
         )}
@@ -484,6 +523,14 @@ export function Reports({
           total = n + a + (countExcused ? count("Falta justificada") : 0);
         return (
           <p key={name}>
+            {total > 0 && (
+              <progress
+                aria-label={"Presença em " + name}
+                className="block w-full accent-violet-400"
+                value={n}
+                max={total}
+              />
+            )}
             <strong>{name}</strong> ·{" "}
             {total ? Math.round((100 * n) / total) + "%" : "—"} · {n} presenças
             · {a} injustificadas · {count("Falta justificada")} justificadas ·{" "}

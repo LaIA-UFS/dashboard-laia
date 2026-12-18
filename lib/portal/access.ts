@@ -259,6 +259,8 @@ export function projectView(s: State, user: User, section: string): View {
       notices.filter((n) => !n.read).length +
       approvals.filter((c) => !c.read).length,
     rules: frequency ? s.rules : undefined,
+    sheetAccess: frequency ? s.sheetAccess : undefined,
+    sheetResult: frequency ? s.sheetResult : undefined,
     meetConnected: frequency ? !!s.meetToken : undefined,
     meetings:
       frequency || (admin && manage)

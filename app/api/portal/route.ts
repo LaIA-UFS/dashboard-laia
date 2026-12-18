@@ -1,7 +1,8 @@
 import { fileTicket, verifyTicket } from "@/lib/portal/download";
 import { verifyOrigin, readForm } from "@/lib/portal/request";
-import {reconcile} from "@/lib/portal/meet";
-export const maxDuration=120;
+import { syncSheet } from "@/lib/portal/sheet";
+import { reconcile } from "@/lib/portal/meet";
+export const maxDuration = 120;
 import { after } from "next/server";
 import { dispatch } from "@/lib/portal/dispatch";
 import { getSession } from "@/lib/auth/session";
@@ -114,11 +115,32 @@ export async function POST(request: Request) {
       return json(await syncDirectory(db.membros, db.projetos, session.sid));
     }
     const result = await mutate(session.sid, input, files, session.trial);
-    if(!session.trial&&input.action==="reprocess")after(async()=>{await reconcile(input.id);await dispatch()});
     if (
       !session.trial &&
       [
-        "attendance","justify","review","cancelMeeting","match",
+        "meeting",
+        "reschedule",
+        "attendance",
+        "justify",
+        "review",
+        "cancelMeeting",
+        "match",
+      ].includes(input.action)
+    )
+      after(syncSheet);
+    if (!session.trial && input.action === "reprocess")
+      after(async () => {
+        await reconcile(input.id);
+        await Promise.all([dispatch(), syncSheet()]);
+      });
+    if (
+      !session.trial &&
+      [
+        "attendance",
+        "justify",
+        "review",
+        "cancelMeeting",
+        "match",
         "meeting",
         "event",
         "task",
