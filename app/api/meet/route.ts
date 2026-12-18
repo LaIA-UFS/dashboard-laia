@@ -1,0 +1,217 @@
+import { NextRequest, NextResponse } from "next/server";
+import { randomBytes, createHash } from "node:crypto";
+import { sealData, unsealData } from "iron-session";
+import { getSession } from "@/lib/auth/session";
+import { origin } from "@/lib/portal/mail";
+import { current, check, audit } from "@/lib/portal/accounts";
+import { verifyOrigin } from "@/lib/portal/request";
+import { readJson } from "@/lib/portal/request";
+import { Problem } from "@/lib/portal/accounts";
+import { endOf, startOf } from "@/lib/portal/attendance";
+import { z } from "zod";
+import { googleToken, scope, accessToken, collect } from "@/lib/portal/meet";
+import { transact } from "@/lib/portal/store";
+import { freshState } from "@/lib/portal/directory";
+const cookie = "laia-meet-state";
+const config = () => ({ password: process.env.SESSION_SECRET!, ttl: 600 });
+type Flow = {
+  state: string;
+  verifier: string;
+  institution: boolean;
+  sid: string;
+};
+const redirectUri = () => origin() + "/api/meet";
+export async function POST(req: NextRequest) {
+  try {
+    verifyOrigin(req, true);
+    const session = await getSession();
+    check(session && !session.trial);
+    const institution = req.nextUrl.searchParams.has("institution");
+    check(
+      institution
+        ? session.user.role === "EXECUTIVE"
+        : session.user.id !== "root",
+    );
+    if (req.nextUrl.searchParams.has("check")) {
+      check(session.user.role === "EXECUTIVE");
+      const input = z
+        .object({
+          link: z
+            .string()
+            .regex(/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/),
+          date: z.iso.date(),
+          time: z.iso.time({ precision: -1 }),
+          end: z.iso.datetime({ local: true, precision: -1 }),
+        })
+        .parse(await readJson(req));
+      const end = endOf(input);
+      check(
+        end > startOf(input) &&
+          end - startOf(input) <= 86400000 &&
+          end <= Date.now() &&
+          Date.now() - end < 30 * 86400000,
+      );
+      try {
+        const sample = await collect(
+          input,
+          await accessToken(session.state.meetToken),
+          AbortSignal.timeout(45000),
+        );
+        return Response.json(
+          {
+            message:
+              sample.participants.length +
+              " participantes · " +
+              sample.participants.reduce((n, p) => n + p.intervals.length, 0) +
+              " sessões",
+          },
+          { headers: { "Cache-Control": "no-store" } },
+        );
+      } catch (e) {
+        return Response.json(
+          {
+            message: e instanceof Problem ? e.message : "Consulta indisponível",
+          },
+          { status: 422 },
+        );
+      }
+    }
+    const dest = origin() + (institution ? "/frequencia" : "/perfil");
+    if (req.nextUrl.searchParams.has("remove")) {
+      await transact((s) => {
+        const u = current(s, session.sid);
+        if (institution) {
+          check(u.role === "EXECUTIVE");
+          delete s.meetToken;
+        } else {
+          delete u.googleId;
+          delete u.googleEmail;
+        }
+        audit(s, u.id, u.id, "Conta Google desconectada");
+      });
+      return NextResponse.redirect(dest, 303);
+    }
+    if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET)
+      return NextResponse.redirect(dest + "?google=config", 303);
+    const state = randomBytes(32).toString("base64url"),
+      verifier = randomBytes(48).toString("base64url");
+    const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    url.search = new URLSearchParams({
+      client_id: process.env.GOOGLE_CLIENT_ID,
+      redirect_uri: redirectUri(),
+      response_type: "code",
+      scope: "openid email" + (institution ? " " + scope : ""),
+      access_type: institution ? "offline" : "online",
+      prompt: institution ? "consent select_account" : "select_account",
+      state,
+      code_challenge_method: "S256",
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    }).toString();
+    const response = NextResponse.redirect(url, 303);
+    response.cookies.set(
+      cookie,
+      await sealData(
+        { sid: session.sid, state, verifier, institution },
+        config(),
+      ),
+      {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: origin().startsWith("https:"),
+        path: "/api/meet",
+        maxAge: 600,
+      },
+    );
+    return response;
+  } catch {
+    return new Response("Não foi possível iniciar a conexão.", { status: 403 });
+  }
+}
+export async function GET(req: NextRequest) {
+  let dest = "/perfil";
+  try {
+    const { sid, state, verifier, institution } = await unsealData<Flow>(
+      req.cookies.get(cookie)?.value || "",
+      config(),
+    );
+    const code = req.nextUrl.searchParams.get("code");
+    check(
+      state && code && state === req.nextUrl.searchParams.get("state") && sid,
+    );
+    dest = institution ? "/frequencia" : "/perfil";
+    current(await freshState(), sid);
+    const token = await googleToken({
+      code,
+      code_verifier: verifier,
+      grant_type: "authorization_code",
+      redirect_uri: redirectUri(),
+    });
+    const r = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: { Authorization: "Bearer " + token.access_token },
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    check(r.ok);
+    const { sub, email, email_verified } = await r.json();
+    check(
+      email_verified === true &&
+        typeof email === "string" &&
+        typeof sub === "string" &&
+        /^\d+$/.test(sub),
+    );
+    await transact(async (s) => {
+      const u = current(s, sid);
+      if (institution) {
+        check(
+          u.role === "EXECUTIVE" &&
+            email.toLowerCase() === "laia@dcomp.ufs.br" &&
+            token.refresh_token &&
+            token.scope?.split(" ").includes(scope),
+        );
+        s.meetToken = await sealData(
+          { refresh: token.refresh_token },
+          { ...config(), ttl: 0 },
+        );
+      } else {
+        check(
+          u.id !== "root" &&
+            !Object.values(s.users).some(
+              (p) =>
+                p.id !== u.id &&
+                (p.googleId === "users/" + sub ||
+                  p.email?.toLowerCase() === email.toLowerCase()),
+            ),
+        );
+        u.googleId = "users/" + sub;
+        u.googleEmail = email;
+      }
+      audit(
+        s,
+        u.id,
+        u.id,
+        institution
+          ? "Meet institucional autorizado"
+          : "Conta Google verificada",
+      );
+    });
+    dest += "?google=ok";
+  } catch {
+    dest += "?google=erro";
+  }
+  // A same-origin navigation restores the strict session cookie after OAuth.
+  const response = new NextResponse(
+    '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url=' +
+      dest +
+      '"><a href="' +
+      dest +
+      '">Voltar ao LaIAMAP</a></html>',
+    {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    },
+  );
+  response.cookies.set(cookie, "", { path: "/api/meet", maxAge: 0 });
+  return response;
+}

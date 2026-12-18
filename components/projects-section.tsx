@@ -99,25 +99,6 @@ function getMaturidadeBadgeClass(maturidade?: string | null): string {
   }
 }
 
-function availabilityWeight(value: string | null) {
-  const text = value?.toLowerCase() ?? "";
-  if (text.includes("9 a 12") || text.includes("mais")) return 3;
-  if (text.includes("6 a 8")) return 2;
-  if (text.includes("menos")) return 1;
-  return 0;
-}
-
-function compareMembersForProjectPriority(a: Member, b: Member) {
-  const scoreDiff = (b.notaTecnica ?? -1) - (a.notaTecnica ?? -1);
-  if (scoreDiff !== 0) return scoreDiff;
-
-  const availabilityDiff =
-    availabilityWeight(b.disponibilidade) - availabilityWeight(a.disponibilidade);
-  if (availabilityDiff !== 0) return availabilityDiff;
-
-  return a.nome.localeCompare(b.nome, "pt-BR");
-}
-
 export function ProjectsSection({
   members,
   projects,
@@ -184,7 +165,7 @@ export function ProjectsSection({
       acc[count].push(member);
       return acc;
     }, {});
-    Object.values(groups).forEach((group) => group.sort(compareMembersForProjectPriority));
+
     return groups;
   }, [members]);
 

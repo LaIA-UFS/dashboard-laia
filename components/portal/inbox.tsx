@@ -99,12 +99,7 @@ export function Notifications({ v, run }: Props) {
                 onClick={async () => {
                   if (n.read || (await run({ action: "seen", id: n.id })))
                     router.push(
-                      n.event
-                        ? "/calendario?id=" + n.event
-                        : n.task
-                          ? "/tarefas?id=" + n.event
-                            ? "/calendario?id=" + n.event
-                            : n.task
+                      n.key?.startsWith("freq/")?"/frequencia":n.event?"/calendario?id="+n.event:n.task?"/tarefas?id="+n.task
                           : "/mensagens?id=" + n.message,
                     );
                 }}

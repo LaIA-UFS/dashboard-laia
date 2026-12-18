@@ -4,27 +4,31 @@ import { sendNotification } from "web-push";
 import { transact, readState } from "./store.ts";
 import { deliver } from "./mail.ts";
 import { participates, visible } from "./access.ts";
-import { stats, type State, type Job } from "./model.ts";
+import { defaults, stats, type State, type Job } from "./model.ts";
 
 async function send(s: State, j: Job) {
   const u = s.users[j.user];
   if (!u || u.detached || u.status !== "ACTIVE") return "failed";
-  if (j.absenceWarning) {
+  const {warning,term}=s.rules??defaults;
+ if(j.attendanceMail){
+ if(!u.email)return "failed";
+ await deliver(u.email,"[LaIAMAP] Atualização de frequência",j.attendanceMail,"Consultar frequência","/frequencia",j.id);
+ }else if (j.absenceWarning) {
     const to = u.email || u.contact;
-    if (!to || stats(s.meetings, u.id, false).absent < 3) return "failed";
+    if (!to || stats(s.meetings, u.id, false).absent < warning) return "failed";
     await deliver(
       to,
       "[LaIAMAP] Aviso de frequência em reuniões",
       [
         "Olá, " + u.name.split(" ")[0] + "!",
         "",
-        "Você atingiu a marca de 3 faltas injustificadas em reuniões da LaIA.",
-        "Ao acumular 5 faltas injustificadas, você receberá o primeiro termo de alerta indisciplinar. Acima de 5 faltas, poderão ser adotadas medidas mais graves.",
+        "Você atingiu a marca de "+warning+" faltas injustificadas em reuniões da LaIA.",
+        "Ao acumular "+term+" faltas injustificadas, a diretoria avaliará o primeiro termo de alerta indisciplinar. Acima de "+term+" faltas, poderão ser adotadas medidas mais graves.",
         "",
         "Se houver algum erro no registro ou se precisar apresentar uma justificativa, procure a Diretoria de DHO ou a Diretoria Executiva.",
       ].join("\n"),
       "Acessar o LaIAMAP",
-      "/",
+      "/frequencia",
       j.id,
     );
   } else if (j.reminder) {
@@ -54,7 +58,7 @@ async function send(s: State, j: Job) {
         !s.messages.some((m) => m.id === n.message && participates(u, m)))
     )
       return "failed";
-    const path = n.event
+    const path = n.key?.startsWith("freq/")?"/frequencia":n.event
       ? "/calendario?id=" + n.event
       : n.task
         ? "/tarefas?id=" + n.task

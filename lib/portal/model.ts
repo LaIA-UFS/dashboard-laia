@@ -14,6 +14,8 @@ export interface Person {
   local?: boolean;
 }
 export interface User extends Person {
+  googleId?: string;
+  googleEmail?: string;
   change?: { email: string; hash: string; until: number; tries: number };
   contact?: string;
   sourceBlock?: boolean;
@@ -77,7 +79,8 @@ export interface Message {
 export function canRecordAttendance(user: Person) {
   return (
     user.role === "EXECUTIVE" ||
-    (user.role === "DIRECTOR" && user.teams.includes("DHO"))
+    (user.role === "DIRECTOR" &&
+      user.teams.some((t) => t === "DHO" || t === "DOH"))
   );
 }
 export const attendance = [
@@ -85,15 +88,75 @@ export const attendance = [
   "Presente",
   "Ausente",
   "Falta justificada",
+  "Presença parcial",
+  "Justificativa em análise",
+  "Não convocado",
 ] as const;
 export type RecordRow = {
+  source?: "Meet" | "Manual" | "Revisão";
+  teams?: string[];
+  name?: string;
+  first?: number;
+  last?: number;
+  duration?: number;
+  percent?: number;
+  request?: {
+    description: string;
+    files: Attachment[];
+    decision: string;
+    feedback: string;
+    at: string;
+  };
+  history?: {
+    actor: string;
+    at: string;
+    before: string;
+    after: string;
+    reason: string;
+  }[];
   status: (typeof attendance)[number];
   reason: string;
   notes: string;
   actor: string;
   at: string;
 };
+export type Rules = { minimum: number; warning: number; term: number };
+export const defaults: Rules = { minimum: 75, warning: 3, term: 5 };
+export type Sample = {
+  conference: string;
+  start: number;
+  end: number;
+  participants: {
+    key: string;
+    label: string;
+    user?: string;
+    intervals: [number, number][];
+  }[];
+};
 export interface Meeting {
+  end?: string;
+  link?: string;
+  project?: string;
+  optional?: boolean;
+  monitor?: boolean;
+  cancelled?: boolean;
+  minimum?: number;
+  sync?: string;
+  next?: number;
+  attempts?: number;
+  lease?: number;
+  checked?: number;
+  sample?: Sample;
+  original?: Sample;
+  matches?: Record<string, string>;
+  stableSince?: number;
+  changes?: {
+    actor: string;
+    at: string;
+    reason: string;
+    before: string;
+    after: string;
+  }[];
   id: string;
   title: string;
   description: string;
@@ -175,9 +238,12 @@ export type Job = {
   reminder?: string;
   sentAt?: string;
   assigned?: boolean;
+  attendanceMail?: string;
   absenceWarning?: boolean;
 };
 export interface State {
+  meetToken?: string;
+  rules?: Rules;
   performance?: import("./performance").Ledger;
   testProfiles?: Record<string, import("../forms/profile").ProfileAnswer>;
   claims?: Claim[];
@@ -201,6 +267,8 @@ export interface State {
   countExcused: boolean;
 }
 export interface View {
+  rules?: Rules;
+  meetConnected?: boolean;
   absenceWarnings?: Record<string, string>;
   approvals?: {
     id: string;
@@ -224,14 +292,24 @@ export interface View {
   unread: number;
 }
 export function stats(meetings: Meeting[], id: string, countExcused: boolean) {
-  const rows = meetings.flatMap((m) => (m.records[id] ? [m.records[id]] : []));
-  const [pending, present, absent, excused] = attendance.map(
+  const rows = meetings.flatMap((m) =>
+    !m.cancelled &&
+    !m.optional &&
+    m.monitor !== false &&
+    m.records[id] &&
+    m.records[id].status !== "Não convocado"
+      ? [m.records[id]]
+      : [],
+  );
+  const [pending, present, absent, excused, partial, review] = attendance.map(
     (status) => rows.filter((r) => r.status === status).length,
   );
   const total = present + absent + (countExcused ? excused : 0);
   return {
     called: rows.length,
-    recorded: rows.length - pending,
+    partial,
+    review,
+    recorded: rows.length - pending - review,
     pending,
     present,
     absent,

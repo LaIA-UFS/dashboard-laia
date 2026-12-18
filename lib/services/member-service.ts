@@ -21,12 +21,36 @@ import {
   rawProjectToProject,
 } from "@/lib/mappers/member";
 import type {
-  DashboardData,
+  DashboardData,Member,
   RawDashboardAnalyses,
   RawMember,
   RawProject,
 } from "@/lib/types";
 
+function availabilityWeight(value: string | null) {
+  const text = value?.toLowerCase() ?? "";
+  if (text.includes("9 a 12") || text.includes("mais")) return 3;
+  if (text.includes("6 a 8")) return 2;
+  if (text.includes("menos")) return 1;
+  return 0;
+}
+
+function compareMembersForProjectPriority(a: Member, b: Member) {
+  const scoreDiff = (b.notaTecnica ?? -1) - (a.notaTecnica ?? -1);
+  if (scoreDiff !== 0) return scoreDiff;
+
+  const availabilityDiff =
+    availabilityWeight(b.disponibilidade) - availabilityWeight(a.disponibilidade);
+  if (availabilityDiff !== 0) return availabilityDiff;
+
+  return a.nome.localeCompare(b.nome, "pt-BR");
+}
+
+function priority(members:Member[]){
+ const order=members.map((_,i)=>i).sort((a,b)=>compareMembersForProjectPriority(members[a],members[b]));
+ for(const m of members)m.notaTecnica=null;
+ return order;
+}
 const DB_PATH = path.join(process.cwd(), "db", "db.json");
 
 interface DatabaseFile {
@@ -225,11 +249,12 @@ export const getDashboardData = cache(async (): Promise<DashboardData> => {
         ),
       );
       const names = new Set(scoped.map((m) => m.nome));
+      const projectOrder=priority(scoped);
       const safe = scoped.map((m) =>
         rawMemberToMember({
           "Nome Completo": m.nome,
           Status: m.status,
-          "Nota Técnica": m.notaTecnica,
+
           "Áreas de atuação": m.areasAtuacao,
           "Projetos Atuais Em Andamento": m.projetosAtuais,
           "Projetos Finalizados": m.projetosFinalizados,
@@ -250,14 +275,14 @@ export const getDashboardData = cache(async (): Promise<DashboardData> => {
         ),
       );
       return {
-        members: safe,
+        members: safe,projectOrder,
         projects,
         analyses: rawAnalysesToAnalyses(undefined),
         source: {
           mode: getNotionConfig().token ? "live" : "snapshot",
           syncedAt: database.notion!.syncedAt,
           revision: createHash("sha256")
-            .update(JSON.stringify([safe, projects]))
+            .update(JSON.stringify([safe, projects,projectOrder]))
             .digest("hex")
             .slice(0, 20),
         },
@@ -266,30 +291,8 @@ export const getDashboardData = cache(async (): Promise<DashboardData> => {
     const resumo = (database.analises?.resumo ?? []).filter(
       (row) => row.Métrica !== "Média da nota técnica",
     );
-    const scores: number[] = [];
-    const buckets = new Map<string, number[]>();
-    for (const m of members) {
-      if (m.notaTecnica === null) continue;
-      scores.push(m.notaTecnica);
-      const key = m.maturidade || "Não informada";
-      const group = buckets.get(key) ?? [];
-      group.push(m.notaTecnica);
-      buckets.set(key, group);
-    }
-    const mean = (values: number[]) =>
-      Number((values.reduce((a, b) => a + b, 0) / values.length).toFixed(1));
-    if (scores.length)
-      resumo.push({ Métrica: "Média da nota técnica", Valor: mean(scores) });
-    const analyses = {
-      ...database.analises,
-      resumo,
-      porCurso: courseCounts(members),
-      notaTecnicaPorMaturidade: [...buckets].map(([Maturidade, v]) => ({
-        Maturidade,
-        Respondentes: v.length,
-        "Nota Média": mean(v),
-      })),
-    };
+    const projectOrder=priority(members);
+    const analyses={...database.analises,resumo,porCurso:courseCounts(members),notaTecnicaPorMaturidade:[]};
     const membersByNameKey = new Map(
       members.map((member) => [
         normalizeNameKey(member.nomeOriginal),
@@ -313,7 +316,7 @@ export const getDashboardData = cache(async (): Promise<DashboardData> => {
         revision: createHash("sha256")
           .update(
             JSON.stringify({
-              members,
+              members,projectOrder,
               projects: database.projetos,
               analyses,
               formsStatus,
@@ -322,7 +325,7 @@ export const getDashboardData = cache(async (): Promise<DashboardData> => {
           .digest("hex")
           .slice(0, 20),
       },
-      members,
+      members,projectOrder,
       projects: database.projetos.map((project) =>
         rawProjectToProject(project, resolveMemberSlug),
       ),

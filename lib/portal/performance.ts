@@ -152,6 +152,7 @@ export function evaluate(
     if (used) records++;
   }
   for (const m of s.meetings) {
+    if (m.cancelled || m.optional || m.monitor===false) continue;
     const at = Date.parse(m.date + "T" + m.time + ":00" + zone);
     const r = m.records[id];
     if (!r || !within(at) || !(at >= joined)) continue;
@@ -216,7 +217,7 @@ export function refreshScores(s: State, now = Date.now()) {
 }
 
 // The daily snapshot expires at the next deadline or local midnight.
-export function currentScore(s: State, id: string, now: number) {
+export function currentScore(s: State, id: string, now = Date.now()) {
   const snapshot = s.performance?.daily;
   if (
     snapshot &&

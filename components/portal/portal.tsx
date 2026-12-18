@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import "./portal.css";
 const loading = () => <Empty>Carregando…</Empty>;
 const screens = {
+ individual: dynamic(()=>import("./attendance").then(m=>m.Individual),{loading}),
   calendario: dynamic(() => import("./calendar").then((m) => m.Calendar), {
     loading,
   }),

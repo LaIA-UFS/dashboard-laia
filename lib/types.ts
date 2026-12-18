@@ -185,6 +185,7 @@ export interface Project {
 }
 
 export interface DashboardData {
+  projectOrder:number[];
   source?: {
     mode: "live" | "snapshot";
     formsStatus?: "connected" | "unavailable" | "unconfigured";

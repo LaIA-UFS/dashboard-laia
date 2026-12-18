@@ -1,3 +1,5 @@
+import { defaults } from "./model.ts";
+import { eligible, update, applySample, endOf } from "./attendance.ts";
 import { ledger, preserve, refreshScores } from "./performance.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -9,7 +11,6 @@ import { notify, visible, reminders } from "./access.ts";
 import {
   attendance,
   canRecordAttendance,
-  stats,
   priorities,
   canManage,
   type User,
@@ -132,7 +133,23 @@ const schema = z.discriminatedUnion("action", [
     description: text,
     date,
     time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-    kind: z.enum(["Geral", "Diretoria", "Seleção"]),
+    kind: z.enum([
+      "Geral",
+      "Diretoria",
+      "Seleção",
+      "Projeto",
+      "Extraordinária",
+      "Facultativa",
+    ]),
+    end: instant.optional(),
+    link: z
+      .string()
+      .regex(/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/)
+      .or(z.literal(""))
+      .optional(),
+    project: id.or(z.literal("")).optional(),
+    monitor: z.boolean().default(true),
+    optional: z.boolean().default(false),
     team,
     people: ids,
     notes: text,
@@ -144,6 +161,38 @@ const schema = z.discriminatedUnion("action", [
     status: z.enum(attendance),
     reason: text,
     notes: text,
+  }),
+  z.object({
+    action: z.literal("rules"),
+    minimum: z.coerce.number().min(1).max(100),
+    warning: z.coerce.number().int().positive().max(99),
+    term: z.coerce.number().int().positive().max(100),
+    reason: text.min(1),
+  }),
+  z.object({ action: z.literal("justify"), id, description: text.min(1) }),
+  z.object({
+    action: z.literal("review"),
+    id,
+    person: id,
+    decision: z.enum(["Aprovada", "Rejeitada", "Complementar"]),
+    feedback: text.min(1),
+  }),
+  z.object({
+    action: z.literal("match"),
+    id,
+    key: z.string().regex(/^[\w-]+$/),
+    person: id.or(z.literal("external")),
+    reason: text.min(1),
+  }),
+  z.object({ action: z.literal("reprocess"), id, reason: text.min(1) }),
+  z.object({ action: z.literal("cancelMeeting"), id, reason: text.min(1) }),
+  z.object({
+    action: z.literal("reschedule"),
+    id,
+    reason: text.min(1),
+    start: instant,
+    end: instant,
+    people: ids,
   }),
   z.object({ action: z.literal("policy"), count: z.boolean() }),
 ]);
@@ -259,13 +308,17 @@ export async function mutate(
         .map((p) => p.id);
     check(
       !files.length ||
+        a.action === "justify" ||
         a.action === "event" ||
         a.action === "task" ||
         a.action === "send",
     );
     if (
       request &&
-      (a.action === "event" ||
+      (["justify", "review", "attendance", "match", "reprocess"].includes(
+        a.action,
+      ) ||
+        a.action === "event" ||
         a.action === "send" ||
         a.action === "task" ||
         a.action === "meeting")
@@ -709,8 +762,24 @@ export async function mutate(
       }
       case "meeting": {
         check(canRecordAttendance(u));
-        const list =
-          a.kind === "Geral"
+        check(!a.project || s.projects.some((p) => p.id === a.project));
+        check(a.kind !== "Projeto" || a.project, "Selecione um projeto.");
+        check(!a.link || a.end, "Informe o término.");
+        check(!a.end || a.end > a.date + "T" + a.time, "Confira os horários.");
+        check(
+          !a.link ||
+            !s.meetings.some(
+              (m) =>
+                !m.cancelled &&
+                m.link === a.link &&
+                m.date === a.date &&
+                m.time === a.time,
+            ),
+          "Reunião já cadastrada.",
+        );
+        const list = a.people.length
+          ? a.people
+          : a.kind === "Geral"
             ? active.map((p) => p.id)
             : a.kind === "Diretoria"
               ? grouped([], [a.team])
@@ -719,18 +788,30 @@ export async function mutate(
         const id = randomUUID();
         s.meetings.unshift({
           id,
+          end: a.end,
+          link: a.link,
+          monitor: a.monitor,
+          project: a.project,
+          optional: a.optional || a.kind === "Facultativa",
+          minimum: (s.rules ?? defaults).minimum,
+          sync: a.link && a.monitor ? "Aguardando coleta" : undefined,
           title: a.title,
           description: a.description,
           date: a.date,
           time: a.time,
           kind: a.kind,
-          team: a.kind === "Diretoria" ? a.team : "",
+          team: a.team,
           notes: a.notes,
           records: Object.fromEntries(
             list.map((k) => [
               k,
               {
-                status: "Pendente",
+                status:
+                  a.monitor && eligible(s.users[k], a.date)
+                    ? "Pendente"
+                    : "Não convocado",
+                teams: s.users[k].teams,
+                name: s.users[k].name,
                 reason: "",
                 notes: "",
                 actor: u.id,
@@ -742,68 +823,235 @@ export async function mutate(
         audit(s, u.id, id, "Reunião cadastrada · " + a.title);
         break;
       }
-      case "attendance": {
-        check(canRecordAttendance(u));
-        const meeting = s.meetings.find((m) => m.id === a.id);
-        check(meeting && Object.hasOwn(meeting.records, a.person));
-        if (a.status === "Ausente")
-          check(
-            Date.parse(meeting.date + "T" + meeting.time + ":00-03:00") <=
-              Date.now(),
-            "A reunião ainda não começou.",
-          );
-        const previous = meeting.records[a.person];
-        (ledger(s).attendance[meeting.id + "/" + a.person] ??= []).push({
-          actor: u.id,
-          until: now,
-          value: previous.status,
-        });
-        meeting.records[a.person] = {
-          actor: u.id,
-          at: now,
-          status: a.status,
-          reason: a.reason,
-          notes: a.notes,
-        };
-        if (
-          !trial &&
-          a.status === "Ausente" &&
-          previous.status !== "Ausente" &&
-          stats(s.meetings, a.person, false).absent === 3
-        ) {
-          const jobs = (s.jobs ??= []);
-          const existing = jobs.find(
-            (j) => j.absenceWarning && j.user === a.person,
-          );
-          if (!existing)
-            jobs.push({
-              id: randomUUID(),
-              user: a.person,
-              absenceWarning: true,
-              status: "pending",
-              next: Date.now(),
-              tries: 0,
-            });
-          else if (existing.status === "failed") {
-            existing.status = "pending";
-            existing.next = Date.now();
-            existing.tries = 0;
-          }
-        }
+      case "rules": {
+        check(
+          canRecordAttendance(u) && a.term > a.warning,
+          "Confira os limites.",
+        );
+        const { minimum, term, warning } = a;
         audit(
           s,
           u.id,
-          a.person,
-          meeting.title +
-            " · " +
-            previous.status +
+          u.id,
+          JSON.stringify(s.rules ?? defaults) +
             " → " +
-            a.status +
+            JSON.stringify({ minimum, term, warning }) +
             " · " +
-            a.reason +
-            " " +
-            a.notes,
+            a.reason,
         );
+        s.rules = { minimum, term, warning };
+        break;
+      }
+      case "match":
+      case "cancelMeeting":
+      case "reschedule":
+      case "reprocess": {
+        check(canRecordAttendance(u));
+        const m = s.meetings.find((x) => x.id === a.id);
+        check(m && !m.cancelled);
+        const snapshot = () =>
+          JSON.stringify([
+            m.date,
+            m.time,
+            m.end,
+            Object.keys(m.records),
+            m.matches,
+            m.cancelled,
+            m.sync,
+          ]);
+        const before = snapshot();
+        delete m.lease;
+        if (a.action === "cancelMeeting") {
+          m.cancelled = true;
+          for (const k of Object.keys(m.records))
+            update(
+              s,
+              m,
+              k,
+              u.id,
+              a.reason,
+              { status: "Não convocado", source: "Manual" },
+              !!trial,
+            );
+        } else if (a.action === "reschedule") {
+          check(
+            !m.sample &&
+              Object.values(m.records).every((r) => !r.history?.length) &&
+              a.end > a.start &&
+              valid(a.people) &&
+              Object.values(m.records).every(
+                (r) => r.status === "Pendente" || r.status === "Não convocado",
+              ),
+            "Corrija individualmente os registros consolidados.",
+          );
+          m.date = a.start.slice(0, 10);
+          m.time = a.start.slice(11);
+          m.end = a.end;
+          m.next = 0;
+          m.records = Object.fromEntries(
+            a.people.map((k) => [
+              k,
+              {
+                name: s.users[k].name,
+                teams: s.users[k].teams,
+                status:
+                  m.monitor !== false && eligible(s.users[k], m.date)
+                    ? "Pendente"
+                    : "Não convocado",
+                at: now,
+                actor: u.id,
+                reason: "",
+                notes: "",
+              },
+            ]),
+          );
+        } else if (a.action === "match") {
+          check(!["__proto__", "constructor", "prototype"].includes(a.key));
+          check(
+            m.sample?.participants.some((p) => p.key === a.key) &&
+              m.sample &&
+              (a.person === "external" || Object.hasOwn(m.records, a.person)),
+          );
+          (m.matches ??= {})[a.key] = a.person;
+          delete m.stableSince;
+          applySample(s, m, m.sample, Date.now());
+        } else {
+          check(
+            !trial &&
+              m.link &&
+              m.monitor &&
+              endOf(m) <= Date.now() &&
+              Date.now() - endOf(m) < 30 * 86400000,
+            "Reunião fora da janela de coleta.",
+          );
+          m.next = 0;
+          m.sync = "Na fila";
+        }
+        (m.changes ??= []).push({
+          actor: u.id,
+          at: now,
+          reason: a.reason,
+          before,
+          after: snapshot(),
+        });
+        audit(s, u.id, m.id, a.action + " · " + a.reason);
+        break;
+      }
+      case "justify":
+      case "review":
+      case "attendance": {
+        const m = s.meetings.find((x) => x.id === a.id);
+        const k = a.action === "justify" ? u.id : a.person;
+        check(
+          m &&
+            !m.cancelled &&
+            m.monitor !== false &&
+            Object.hasOwn(m.records, k),
+        );
+        const r = m.records[k];
+        if (a.action === "justify") {
+          check(
+            !m.optional &&
+              (r.status === "Ausente" ||
+                r.request?.decision === "Complementar"),
+          );
+          for (const f of r.request?.files ?? []) blobs[f.id] = null;
+          update(
+            s,
+            m,
+            k,
+            u.id,
+            "Justificativa enviada",
+            {
+              status: "Justificativa em análise",
+              source: "Revisão",
+              request: {
+                description: a.description,
+                files: await attachments(files, blobs),
+                at: now,
+                feedback: "",
+                decision: "Enviada",
+              },
+            },
+            !!trial,
+          );
+        } else {
+          check(canRecordAttendance(u));
+          if (a.action === "review") {
+            check(
+              k !== u.id &&
+                r.status === "Justificativa em análise" &&
+                r.request?.decision === "Enviada",
+            );
+            update(
+              s,
+              m,
+              k,
+              u.id,
+              a.feedback,
+              {
+                status:
+                  a.decision === "Aprovada"
+                    ? "Falta justificada"
+                    : a.decision === "Rejeitada"
+                      ? "Ausente"
+                      : "Justificativa em análise",
+                source: "Revisão",
+                request: {
+                  ...r.request,
+                  decision: a.decision,
+                  feedback: a.feedback,
+                  at: now,
+                },
+              },
+              !!trial,
+            );
+          } else {
+            check(
+              u.id !== k,
+              "Outro responsável deve corrigir sua frequência.",
+            );
+            check(
+              a.status !== "Justificativa em análise" &&
+                r.status !== "Justificativa em análise",
+            );
+            check(
+              a.status !== "Ausente" ||
+                (!m.optional &&
+                  endOf(m) <= Date.now() &&
+                  (!m.link || m.sample) &&
+                  eligible(s.users[k], m.date)),
+              "Ausência não elegível ou coleta pendente.",
+            );
+            check(
+              !["Ausente", "Presente"].includes(a.status) ||
+                !s.users[k].since ||
+                s.users[k].since.split("/").reverse().join("-") <= m.date,
+              "Data anterior ao ingresso.",
+            );
+            check(a.reason || a.notes || !m.end, "Informe o motivo.");
+            if (
+              r.status === a.status &&
+              r.reason === a.reason &&
+              r.notes === a.notes
+            )
+              break;
+            update(
+              s,
+              m,
+              k,
+              u.id,
+              a.reason || a.notes || "Chamada manual",
+              {
+                status: a.status,
+                source: "Manual",
+                notes: a.notes,
+                reason: a.reason,
+              },
+              !!trial,
+            );
+          }
+        }
         break;
       }
       case "policy":
@@ -850,7 +1098,16 @@ export async function mutate(
       }
     }
     if (
-      ["task", "advance", "quality", "attendance"].includes(a.action) &&
+      [
+        "task",
+        "advance",
+        "quality",
+        "attendance",
+        "justify",
+        "review",
+        "cancelMeeting",
+        "reschedule",
+      ].includes(a.action) &&
       !(a.action === "advance" && a.op === "note")
     )
       refreshScores(s);

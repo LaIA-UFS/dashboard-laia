@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export function proxy(request: NextRequest) {
   if (
-    ["/api/entregas/retry", "/api/conta", "/api/entregas"].includes(
+    ["/api/meet","/api/entregas/retry", "/api/conta", "/api/entregas"].includes(
       request.nextUrl.pathname,
     )
   )

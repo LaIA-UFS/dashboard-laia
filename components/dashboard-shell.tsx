@@ -27,7 +27,7 @@ export function DashboardShell({ data }: DashboardShellProps) {
       />
       <MemoStatsCharts members={data.members} analyses={data.analyses} />
       <MemoProjectsSection
-        members={data.members}
+        members={data.projectOrder.map(i=>data.members[i])}
         projects={data.projects}
         analyses={data.analyses}
       />

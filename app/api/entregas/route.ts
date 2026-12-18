@@ -1,3 +1,4 @@
+import {reconcile} from "@/lib/portal/meet";
 import {refreshScores} from "@/lib/portal/performance";
 import { scheduled, calendar } from "@/lib/portal/calendar";
 import { getNotionConfig } from "@/lib/notion/config";
@@ -52,6 +53,7 @@ export async function GET(r: Request) {
       { headers: { "Cache-Control": "private, no-store" } },
     );
   }
+  await reconcile();
   await transact((s) => {
     refreshScores(s);
     for (const u of Object.values(s.users))

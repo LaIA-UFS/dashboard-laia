@@ -1,4 +1,5 @@
 "use client";
+import {GoogleResult} from "./google-result";
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import {
@@ -33,10 +34,10 @@ async function request(body?: FormData) {
 }
 export function Profile({
   me,
-  technicalScore,
+  technicalScore,googleEmail,
 }: {
   me: Person;
-  technicalScore: number | null;
+  technicalScore: number | null;googleEmail?:string;
 }) {
   const [broken, hide] = useState("");
   const [p, set] = useState<Data>(),
@@ -277,7 +278,12 @@ export function Profile({
         </header>
         {!edit ? (
           <>
-            {me.id !== "root" && (
+            {me.id !== "root" && (<>
+              <section className="box">
+                <GoogleResult/><h2>Google Meet</h2>
+                <p>Vincule a conta usada nas reuniões para reconhecer suas entradas e saídas. Não acessamos áudio, vídeo ou transcrições.</p>
+                {!me.trial&&<form method="post" action={googleEmail?"/api/meet?remove":"/api/meet"}><button className="btn">{googleEmail?"Desvincular "+googleEmail:"Vincular conta Google"}</button></form>}
+              </section>
               <section className="box">
                 <h2>Nota técnica</h2>
                 <strong className="text-3xl text-violet-200">
@@ -288,7 +294,7 @@ export function Profile({
                 <p className="mt-2 text-sm text-muted-foreground">
                   Calculada automaticamente com base nos registros dos últimos 90 dias.
                 </p>
-              </section>
+              </section></>
             )}
             <section className="box">
               <h2>

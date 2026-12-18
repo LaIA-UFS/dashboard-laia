@@ -91,6 +91,14 @@ export function reminders(s: State, user: User) {
   }
 }
 export function canOpen(s: State, user: User, id: string) {
+  for (const m of s.meetings)
+    for (const [person, row] of Object.entries(m.records)) {
+      const doc = row.request?.files.find((f) => f.id === id);
+      if (doc) {
+        check(person === user.id || canRecordAttendance(user));
+        return doc;
+      }
+    }
   const task = s.tasks.find((t) => t.files.some((f) => f.id === id));
   const event = calendar(s, user).find(
     (e) => !e.source && e.files.some((f) => f.id === id),
@@ -113,6 +121,7 @@ export function projectView(s: State, user: User, section: string): View {
       "notificacoes",
       "gestao",
       "frequencia",
+      "individual",
       "contador",
       "calendario",
     ].includes(section),
@@ -223,16 +232,17 @@ export function projectView(s: State, user: User, section: string): View {
         : member
           ? [...new Set(tasks.map((t) => t.team).filter(Boolean))]
           : user.teams,
-    projects: showTasks
-      ? s.projects
-          .filter(
-            (p) =>
-              !member ||
-              tasks.some((t) => t.project === p.id) ||
-              events.some((e) => e.project === p.id),
-          )
-          .map(({ id, name, active }) => ({ id, name, active }))
-      : [],
+    projects:
+      showTasks || frequency
+        ? s.projects
+            .filter(
+              (p) =>
+                !member ||
+                tasks.some((t) => t.project === p.id) ||
+                events.some((e) => e.project === p.id),
+            )
+            .map(({ id, name, active }) => ({ id, name, active }))
+        : [],
     tasks:
       showTasks && !agenda
         ? manage
@@ -248,7 +258,90 @@ export function projectView(s: State, user: User, section: string): View {
     unread:
       notices.filter((n) => !n.read).length +
       approvals.filter((c) => !c.read).length,
-    meetings: frequency || (admin && manage) ? s.meetings : [],
+    rules: frequency ? s.rules : undefined,
+    meetConnected: frequency ? !!s.meetToken : undefined,
+    meetings:
+      frequency || (admin && manage)
+        ? s.meetings.map((m) => ({
+            ...m,
+            original: undefined,
+            sample:
+              frequency && m.sample
+                ? {
+                    ...m.sample,
+                    conference: "",
+                    participants: m.sample.participants.map((p) => ({
+                      ...p,
+                      user: undefined,
+                    })),
+                  }
+                : undefined,
+            matches:
+              frequency && m.sample
+                ? Object.fromEntries(
+                    m.sample.participants.map((p) => [
+                      p.key,
+                      m.matches?.[p.key] ||
+                        Object.values(s.users).find(
+                          (u) =>
+                            p.user && u.googleId === p.user && m.records[u.id],
+                        )?.id ||
+                        "",
+                    ]),
+                  )
+                : undefined,
+          }))
+        : section === "individual"
+          ? s.meetings.flatMap((m) => {
+              const row = m.records[user.id];
+              if (!row || m.monitor === false) return [];
+              const {
+                id,
+                title,
+                date,
+                time,
+                end,
+                team,
+                kind,
+                optional,
+                cancelled,
+                minimum,
+              } = m;
+              return [
+                {
+                  id,
+                  title,
+                  date,
+                  time,
+                  end,
+                  team,
+                  kind,
+                  optional,
+                  cancelled,
+                  minimum,
+                  description: "",
+                  notes: "",
+                  sample: m.sample
+                    ? {
+                        start: m.sample.start,
+                        end: m.sample.end,
+                        participants: [],
+                        conference: "",
+                      }
+                    : undefined,
+                  records: {
+                    [user.id]: {
+                      ...row,
+                      actor: "",
+                      history: undefined,
+                      notes: "",
+                      reason: "",
+                    },
+                  },
+                },
+              ];
+            })
+          : [],
     absenceWarnings: frequency
       ? Object.fromEntries(
           (s.jobs ?? [])
@@ -256,7 +349,8 @@ export function projectView(s: State, user: User, section: string): View {
             .map((j) => [j.user, j.status]),
         )
       : undefined,
-    countExcused: (admin || frequency) && s.countExcused,
+    countExcused:
+      (admin || frequency || section === "individual") && s.countExcused,
     audit:
       admin && manage
         ? s.audit.map((row) =>

@@ -1,0 +1,500 @@
+import { GoogleResult } from "./google-result";
+import { useState } from "react";
+import {
+  defaults,
+  stats,
+  type Meeting,
+  type RecordRow,
+  type Person,
+} from "@/lib/portal/model";
+import {
+  Pages,
+  day,
+  stamp,
+  Docs,
+  Field,
+  Form,
+  Multi,
+  Pick,
+  Upload,
+  type Props,
+} from "./common";
+type Base = Pick<Props, "v" | "run">;
+type Entry = { m: Meeting; r: RecordRow; p: Person };
+const when = (t?: number) => (t ? stamp(new Date(t).toISOString()) : "—");
+const minutes = (t?: number) =>
+  t == null
+    ? "—"
+    : Math.floor(t / 60000) + " min " + Math.floor((t / 1000) % 60) + " s";
+const label = (r: RecordRow) =>
+  r.status === "Ausente" ? "Falta injustificada" : r.status;
+const reason = <Field required name="reason" label="Motivo" />;
+export function Evidence({
+  v,
+  run,
+  m,
+  r,
+  person,
+  admin,
+}: Base & { m: Meeting; r: RecordRow; person: string; admin?: boolean }) {
+  const q = r.request;
+  return (
+    <>
+      {r.duration != null && (
+        <div>
+          <p>
+            Entrada {when(r.first)} · Saída {when(r.last)}
+          </p>
+          <p>
+            {minutes(r.duration)} de{" "}
+            {m.sample ? minutes(m.sample.end - m.sample.start) : "—"} ·{" "}
+            {r.percent?.toFixed(1).replace(".", ",")}% · Mínimo {m.minimum}%
+          </p>
+        </div>
+      )}
+      {q && (
+        <div>
+          <strong>
+            {q.decision} · {stamp(q.at)}
+          </strong>
+          <p>{q.description}</p>
+          <Docs files={q.files} />
+          <p>{q.feedback}</p>
+        </div>
+      )}
+      {!m.cancelled &&
+        !admin &&
+        (r.status === "Ausente" || q?.decision === "Complementar") && (
+          <Form
+            button="Enviar justificativa"
+            submit={(f) =>
+              run(
+                {
+                  action: "justify",
+                  id: m.id,
+                  description: f.get("description"),
+                },
+                f,
+              )
+            }
+          >
+            <Field
+              name="description"
+              label="Justificativa"
+              type="area"
+              value={q?.description}
+              required
+            />
+            <Upload />
+          </Form>
+        )}
+      {admin &&
+        !m.cancelled &&
+        person !== v.me.id &&
+        q?.decision === "Enviada" && (
+          <Form
+            button="Registrar parecer"
+            submit={(f) =>
+              run({
+                ...Object.fromEntries(f),
+                action: "review",
+                id: m.id,
+                person,
+              })
+            }
+          >
+            <Pick
+              name="decision"
+              label="Parecer"
+              options={["Complementar", "Aprovada", "Rejeitada"]}
+              required
+            />
+            <Field
+              name="feedback"
+              type="area"
+              label="Devolutiva ao integrante"
+              required
+            />
+          </Form>
+        )}
+      {admin &&
+        r.history?.map((h, i) => (
+          <small key={i}>
+            {when(Date.parse(h.at))} · {v.names[h.actor] || h.actor} ·{" "}
+            {h.before} → {h.after} · {h.reason}
+          </small>
+        ))}
+    </>
+  );
+}
+export function Individual({ v, run }: Props) {
+  const person = v.me.id,
+    s = stats(v.meetings, person, v.countExcused);
+  const list = v.meetings
+    .filter((m) => m.records[person] && m.monitor !== false)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  return (
+    <>
+      <section className="box">
+        <h2>Minha frequência · {s.rate}</h2>
+        <p>{s.called} reuniões obrigatórias</p>
+        <strong>{s.absent} faltas injustificadas</strong>
+        <p>
+          {s.present} presenças · {s.partial} parciais · {s.excused}{" "}
+          justificadas · {s.review} em análise · {s.pending} pendentes
+        </p>
+        <small>
+          Presenças parciais e pendências não geram faltas. Vincule a conta
+          usada no Meet em Meu perfil.
+        </small>
+      </section>
+      {!list.length && <p>Sem convocações registradas.</p>}
+      <details className="box">
+        <summary>Evolução mensal</summary>
+        {[...new Set(list.map((m) => m.date.slice(0, 7)))].map((month) => {
+          const result = stats(
+            list.filter((m) => m.date.startsWith(month)),
+            person,
+            v.countExcused,
+          );
+          return (
+            <p key={month}>
+              {month} · {result.rate} · {result.absent} injustificadas
+            </p>
+          );
+        })}
+      </details>
+      <Pages
+        items={list}
+        render={(m) => (
+          <details key={m.id + m.records[person].at} className="box">
+            <summary>
+              {day(m.date)} · {m.title} ·{" "}
+              {m.cancelled ? "Cancelada" : label(m.records[person])}
+            </summary>
+            <p>
+              {m.kind} {m.team} · {m.time} {m.optional ? "· Facultativa" : ""}
+            </p>
+            <Evidence {...{ v, run, person, m, r: m.records[person] }} />
+          </details>
+        )}
+      />
+    </>
+  );
+}
+export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
+  const rules = v.rules ?? defaults;
+  const [message, setMessage] = useState("");
+  async function probe(f: FormData) {
+    setMessage("Consultando…");
+    try {
+      const response = await fetch("/api/meet?check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...Object.fromEntries(f),
+          link: String(f.get("link")).split("?")[0],
+        }),
+      });
+      setMessage((await response.json()).message);
+    } catch {
+      setMessage(
+        "Confira a sessão, o link e o horário de término. Use uma reunião encerrada nos últimos 30 dias.",
+      );
+    }
+  }
+  return (
+    <>
+      <section className="box">
+        <GoogleResult />
+        <h2>Google Meet · {v.meetConnected ? "Conectado" : "Desconectado"}</h2>
+        <p>
+          Use o link da reunião já criada. A coleta ocorre após o término, nas
+          rotinas diárias. Participantes desconhecidos exigem conferência.
+        </p>
+        {v.me.role === "EXECUTIVE" && !v.me.trial && (
+          <form
+            method="post"
+            action={
+              "/api/meet?institution" + (v.meetConnected ? "&remove" : "")
+            }
+          >
+            <button className="btn">
+              {v.meetConnected ? "Desconectar" : "Conectar conta institucional"}
+            </button>
+          </form>
+        )}
+        {v.me.role === "EXECUTIVE" && v.meetConnected && (
+          <details>
+            <summary>Verificar reunião encerrada</summary>
+            <p>
+              Consulta apenas os totais, sem registrar faltas ou enviar avisos.
+            </p>
+            <Form submit={probe} button="Consultar Meet">
+              <Field name="link" type="url" label="Link do Meet" required />
+              <Field name="date" type="date" label="Data" required />
+              <Field name="time" type="time" label="Início" required />
+              <Field
+                name="end"
+                type="datetime-local"
+                label="Término"
+                required
+              />
+            </Form>
+            <p role="status">{message}</p>
+          </details>
+        )}
+        <details>
+          <summary>Critérios e alertas</summary>
+          <Form
+            submit={(f) => run({ action: "rules", ...Object.fromEntries(f) })}
+          >
+            <Field
+              name="minimum"
+              label="Presença mínima em novas reuniões (%)"
+              type="number"
+              value={String(rules.minimum)}
+              required
+            />
+            <Field
+              name="warning"
+              label="Faltas para aviso"
+              type="number"
+              value={String(rules.warning)}
+              required
+            />
+            <Field
+              name="term"
+              label="Faltas para revisão do termo"
+              type="number"
+              value={String(rules.term)}
+              required
+            />
+            {reason}
+          </Form>
+        </details>
+      </section>
+      <details className="box">
+        <summary>Reuniões e processamento · {range.length}</summary>
+        <Pages
+          items={range}
+          render={(m) => {
+            const submit =
+              (action: string, extra: Record<string, unknown> = {}) =>
+              (f: FormData) =>
+                run({ action, id: m.id, ...Object.fromEntries(f), ...extra });
+            return (
+              <details key={m.id} className="box">
+                <summary>
+                  {day(m.date)} · {m.title} ·{" "}
+                  {m.cancelled
+                    ? "Cancelada"
+                    : m.monitor === false
+                      ? "Sem chamada"
+                      : m.sync || "Manual"}
+                </summary>
+                <p>
+                  {m.time} – {m.end?.replace("T", " ")} · {m.kind} {m.team}
+                </p>
+                {m.link && (
+                  <p>
+                    Última consulta {when(m.checked)} · Mínimo {m.minimum}%
+                  </p>
+                )}
+                {!m.cancelled && (
+                  <>
+                    {m.link && m.monitor && (
+                      <Form button="Reprocessar" submit={submit("reprocess")}>
+                        {reason}
+                      </Form>
+                    )}
+                    {m.sample?.participants.map((p) => (
+                      <details key={p.key}>
+                        <summary>
+                          {p.label} · {p.intervals.length} sessões ·{" "}
+                          {v.names[m.matches?.[p.key] || ""] ||
+                            (m.matches?.[p.key] === "external"
+                              ? "Externo"
+                              : "Conferir vínculo")}
+                        </summary>
+                        {p.intervals.map(([a, b], i) => (
+                          <p key={i}>
+                            {when(a)} – {when(b)}
+                          </p>
+                        ))}
+                        <Form
+                          button="Confirmar vínculo"
+                          submit={submit("match", { key: p.key })}
+                        >
+                          <Pick
+                            name="person"
+                            label="Identidade verificada"
+                            empty="Selecione"
+                            required
+                            options={[
+                              ...v.people.filter((p) => m.records[p.id]),
+                              { id: "external", name: "Participante externo" },
+                            ]}
+                          />
+                          {reason}
+                        </Form>
+                      </details>
+                    ))}
+                    {!m.sample && (
+                      <details>
+                        <summary>Reagendar ou ajustar convocação</summary>
+                        <Form
+                          submit={(f) =>
+                            submit("reschedule", {
+                              people: f.getAll("people"),
+                            })(f)
+                          }
+                        >
+                          <Field
+                            name="start"
+                            label="Início"
+                            type="datetime-local"
+                            required
+                            value={m.date + "T" + m.time}
+                          />
+                          <Field
+                            name="end"
+                            label="Término"
+                            type="datetime-local"
+                            required
+                            value={m.end}
+                          />
+                          <Multi
+                            name="people"
+                            label="Convocados"
+                            required
+                            options={v.people.filter(
+                              (p) => p.status === "ACTIVE",
+                            )}
+                            values={Object.keys(m.records)}
+                          />
+                          {reason}
+                        </Form>
+                      </details>
+                    )}
+                    <details>
+                      <summary>Cancelar reunião</summary>
+                      <Form
+                        button="Confirmar cancelamento"
+                        submit={submit("cancelMeeting")}
+                      >
+                        {reason}
+                      </Form>
+                    </details>
+                  </>
+                )}
+                {m.changes?.map((h, i) => (
+                  <small key={i}>
+                    {stamp(h.at)} · {v.names[h.actor]} · {h.reason}
+                  </small>
+                ))}
+              </details>
+            );
+          }}
+        />
+      </details>
+    </>
+  );
+}
+export function Reports({
+  list,
+  countExcused,
+}: {
+  list: Entry[];
+  countExcused: boolean;
+}) {
+  const rows = list.filter(
+    ({ m, r }) =>
+      !m.cancelled &&
+      !m.optional &&
+      m.monitor !== false &&
+      r.status !== "Não convocado",
+  );
+  const groups = new Map<string, Entry[]>();
+  for (const item of rows)
+    for (const key of [
+      "Geral",
+      item.m.date.slice(0, 7),
+      ...(item.r.teams ?? item.p.teams),
+    ]) {
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(item);
+    }
+  function download() {
+    const cells = [
+      [
+        "Data",
+        "Reunião",
+        "Nome",
+        "Diretoria",
+        "Situação",
+        "Entrada",
+        "Saída",
+        "Permanência",
+        "Percentual",
+      ],
+      ...rows.map(({ p, m, r }) => [
+        m.date,
+        m.title,
+        p.name,
+        (r.teams ?? p.teams).join(", "),
+        label(r),
+        when(r.first),
+        when(r.last),
+        minutes(r.duration),
+        r.percent?.toFixed(2) || "",
+      ]),
+    ];
+    const csv = cells
+      .map((row) =>
+        row
+          .map(
+            (s) =>
+              '"' +
+              (/^[\s]*[=+@-]/.test(s) ? "'" : "") +
+              s.replaceAll('"', '""') +
+              '"',
+          )
+          .join(";"),
+      )
+      .join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }),
+    );
+    a.download = "frequencia.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  return (
+    <details className="box">
+      <summary>
+        Indicadores e evolução mensal · {rows.length} convocações obrigatórias
+      </summary>
+      {[...groups].map(([name, items]) => {
+        const count = (status: string) =>
+          items.filter((i) => i.r.status === status).length;
+        const n = count("Presente"),
+          a = count("Ausente"),
+          total = n + a + (countExcused ? count("Falta justificada") : 0);
+        return (
+          <p key={name}>
+            <strong>{name}</strong> ·{" "}
+            {total ? Math.round((100 * n) / total) + "%" : "—"} · {n} presenças
+            · {a} injustificadas · {count("Falta justificada")} justificadas ·{" "}
+            {count("Pendente")} pendentes · {count("Justificativa em análise")}{" "}
+            em análise · {count("Presença parcial")} parciais
+          </p>
+        );
+      })}
+      <button className="btn" onClick={download}>
+        Exportar seleção em CSV
+      </button>
+    </details>
+  );
+}

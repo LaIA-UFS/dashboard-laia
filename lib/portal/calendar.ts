@@ -44,7 +44,7 @@ export function calendar(s: State, u: User): Entry[] {
     .filter((e) => manages(u, e) || involved(e, u) || u.role === "EXECUTIVE")
     .map((e) => ({ ...e }));
   for (const m of s.meetings)
-    if (u.role === "EXECUTIVE" || Object.hasOwn(m.records, u.id)) {
+    if (!m.cancelled && (u.role === "EXECUTIVE" || Object.hasOwn(m.records, u.id))) {
       const start = m.date + "T" + m.time;
       entries.push({
         ...base,
@@ -54,7 +54,7 @@ export function calendar(s: State, u: User): Entry[] {
         kind: "Reunião",
         team: m.team,
         start,
-        end: start,
+        end: m.end || start, link:m.link||"", project:m.project||"",
         source: "meeting",
         people: Object.keys(m.records),
       });

@@ -144,7 +144,7 @@ export function Calendar({ v, run, target }: Props) {
     <div className="calendar-view grid min-w-0 gap-5">
       <div className="bar calendar-heading">
         <div>
-          <h1>Calendário</h1>
+          <h1>Calendário</h1>{canRecordAttendance(v.me)&&<a className="btn" href="/frequencia?nova=1">Agendar reunião com chamada</a>}
           <small>
             <span className="hidden md:inline">Agenda da liga · </span>Horário
             de Maceió

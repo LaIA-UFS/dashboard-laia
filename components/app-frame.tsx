@@ -24,7 +24,7 @@ import {
   Menu,
   LogOut,
 } from "lucide-react";
-import { canRecordAttendance } from "@/lib/portal/model";
+
 import { logout } from "@/app/login/actions";
 import {
   Sheet,
@@ -57,9 +57,7 @@ function items(user: Person) {
     ...(user.role === "EXECUTIVE"
       ? [{ href: "/gestao", label: "Gestão de membros", icon: UserCog }]
       : []),
-    ...(canRecordAttendance(user)
-      ? [{ href: "/frequencia", label: "Frequência", icon: CalendarDays }]
-      : []),
+    { href: "/frequencia", label: "Frequência", icon: CalendarDays },
   ].sort((a, b) => Number(b.href === "/") - Number(a.href === "/"));
 }
 

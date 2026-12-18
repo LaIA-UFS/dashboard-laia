@@ -69,10 +69,6 @@ function renderParagraphs(items: string[], emptyLabel: string) {
   ));
 }
 
-function formatTechnicalScore(score: number | null) {
-  return typeof score === "number" ? `${score.toFixed(1).replace(".",",")}/10` : "Dados insuficientes";
-}
-
 export function MemberProfileContent({
   member,
   mode = "page",
@@ -251,7 +247,7 @@ export function MemberProfileContent({
                   Sinais do Forms
                 </div>
                 <div className="mt-3 space-y-2 text-sm text-white/80">
-                  <p>Nota técnica: {formatTechnicalScore(member.notaTecnica)}</p>
+
                   <p>Última resposta: {member.dataResposta ?? "Sem registro"}</p>
                   <p>Aniversário: {member.aniversario ?? "Não informado"}</p>
                 </div>

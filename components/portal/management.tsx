@@ -1,3 +1,5 @@
+import { Individual, Controls, Evidence, Reports } from "./attendance";
+import { defaults } from "@/lib/portal/model";
 import { useState } from "react";
 import Link from "next/link";
 import {
@@ -23,6 +25,14 @@ import {
 } from "./common";
 import { Plus } from "lucide-react";
 
+const kinds = [
+  "Geral",
+  "Diretoria",
+  "Seleção",
+  "Projeto",
+  "Extraordinária",
+  "Facultativa",
+];
 const attendanceLabel = (status: string) =>
   status === "Ausente" ? "Falta injustificada" : status;
 const situations = attendance.map((id) => ({ id, name: attendanceLabel(id) }));
@@ -265,12 +275,16 @@ export function Management({ v, run, target }: Props) {
 
 export function Frequency({ v, run }: Props) {
   const [filter, set] = useState<Record<string, string>>({}),
-    [adding, create] = useState(false);
-  const [kind, choose] = useState("Geral");
+    [adding, create] = useState(
+      () => typeof window !== "undefined" && location.search.includes("nova=1"),
+    );
+  const { warning, term } = v.rules ?? defaults;
+  const [kind, choose] = useState("Seleção");
   const range = v.meetings.filter(
     (m) =>
       (!filter.start || m.date >= filter.start) &&
       (!filter.end || m.date <= filter.end) &&
+      (!filter.kind || filter.kind === m.kind) &&
       (!filter.meeting || m.id === filter.meeting),
   );
   const byId = new Map(v.people.map((p) => [p.id, p]));
@@ -283,7 +297,7 @@ export function Frequency({ v, run }: Props) {
   const flagged = v.people
     .filter(
       (p) =>
-        (accumulated.get(p.id) ?? 0) >= 3 &&
+        (accumulated.get(p.id) ?? 0) >= warning &&
         (!filter.person || filter.person === p.id) &&
         (!filter.team || p.teams.includes(filter.team)),
     )
@@ -311,6 +325,13 @@ export function Frequency({ v, run }: Props) {
           Nova reunião
         </button>
       </div>
+      {v.me.id !== "root" && (
+        <details>
+          <summary>Minha frequência</summary>
+          <Individual v={v} run={run} target="" />
+        </details>
+      )}
+      <Controls v={v} run={run} range={range} />
       <section className="box">
         <h2>Faltas injustificadas em reuniões</h2>
         <p>
@@ -318,8 +339,9 @@ export function Frequency({ v, run }: Props) {
           salve. Pendências e faltas justificadas não contam para os alertas.
         </p>
         <small>
-          3 faltas · aviso por e-mail. 5 faltas · primeiro termo de alerta
-          indisciplinar. Acima de 5 · possíveis medidas mais graves.
+          {warning} faltas · aviso por e-mail. {term} faltas · revisão do
+          primeiro termo de alerta indisciplinar. Acima de {term} · possíveis
+          medidas mais graves.
         </small>
         {flagged.length > 0 && <strong>Acumulado de todo o histórico</strong>}
         {flagged.map((p) => {
@@ -330,13 +352,37 @@ export function Frequency({ v, run }: Props) {
               <strong>
                 {p.name} · {n} faltas
               </strong>
-              <span className={n >= 5 ? "text-rose-300" : "text-amber-300"}>
-                {n > 5
+              <span className={n >= term ? "text-rose-300" : "text-amber-300"}>
+                {n > term
                   ? "Avaliar medidas adicionais"
-                  : n === 5
+                  : n === term
                     ? "Primeiro termo de alerta indisciplinar"
                     : "Acompanhar frequência"}
               </span>
+              {n >= term && (
+                <details>
+                  <summary>Minuta para revisão</summary>
+                  <p>Primeiro termo de alerta indisciplinar · {p.name}</p>
+                  <p>
+                    Foram registradas {n} faltas injustificadas em reuniões
+                    obrigatórias da LaIA. Solicitamos a conferência das datas e
+                    a apresentação de eventuais justificativas à Diretoria
+                    Executiva ou à DOH.
+                  </p>
+                  {v.meetings
+                    .filter(
+                      (m) =>
+                        !m.optional &&
+                        !m.cancelled &&
+                        m.records[p.id]?.status === "Ausente",
+                    )
+                    .map((m) => (
+                      <p key={m.id}>
+                        {day(m.date)} · {m.title}
+                      </p>
+                    ))}
+                </details>
+              )}
               <small>
                 {status === "sent"
                   ? "Aviso enviado"
@@ -399,6 +445,7 @@ export function Frequency({ v, run }: Props) {
           empty="Todas"
           options={situations}
         />
+        <Pick name="kind" label="Tipo" options={kinds} empty="Todos" />
         <Field type="number" label="Mínimo de injustificadas" name="min" />
         <button type="reset" className="btn">
           Limpar
@@ -409,6 +456,7 @@ export function Frequency({ v, run }: Props) {
         .map((p) => (
           <Summary key={p.id} p={p} v={{ ...v, meetings: range }} />
         ))}
+      <Reports list={list} countExcused={v.countExcused} />
       {!list.length && <Empty>Nenhum registro de frequência encontrado.</Empty>}
       <Pages
         items={list}
@@ -425,38 +473,48 @@ export function Frequency({ v, run }: Props) {
               {m.kind} {m.team} · {m.description} {m.notes}
             </p>
             <small>
-              Registro de {v.names[r.actor]} · {stamp(r.at)}
+              Registro de {v.names[r.actor] || r.actor} · {stamp(r.at)}
             </small>
-            <Form
-              submit={(f) =>
-                run({
-                  ...Object.fromEntries(f),
-                  action: "attendance",
-                  id: m.id,
-                  person: p.id,
-                })
-              }
-            >
-              <Pick
-                required
-                label="Frequência"
-                name="status"
-                options={situations}
-                value={r.status}
-              />
-              <Field
-                name="reason"
-                type="area"
-                label="Justificativa"
-                value={r.reason}
-              />
-              <Field
-                name="notes"
-                type="area"
-                label="Observações"
-                value={r.notes}
-              />
-            </Form>
+            <Evidence {...{ v, run, m, r, person: p.id }} admin />
+            {p.id !== v.me.id &&
+              !m.cancelled &&
+              m.monitor !== false &&
+              r.status !== "Justificativa em análise" && (
+                <Form
+                  submit={(f) =>
+                    run({
+                      ...Object.fromEntries(f),
+                      action: "attendance",
+                      id: m.id,
+                      person: p.id,
+                    })
+                  }
+                >
+                  <Pick
+                    required
+                    label="Frequência"
+                    name="status"
+                    options={situations.filter(
+                      (o) =>
+                        o.id !== "Justificativa em análise" &&
+                        (!m.optional || o.id !== "Ausente"),
+                    )}
+                    value={r.status}
+                  />
+                  <Field
+                    name="reason"
+                    type="area"
+                    label="Motivo da alteração"
+                    required
+                  />
+                  <Field
+                    name="notes"
+                    type="area"
+                    label="Observações"
+                    value={r.notes}
+                  />
+                </Form>
+              )}
           </details>
         )}
       />
@@ -470,6 +528,11 @@ export function Frequency({ v, run }: Props) {
                   team: "",
                   ...Object.fromEntries(f),
                   action: "meeting",
+                  monitor: f.has("monitor"),
+                  optional: f.has("optional"),
+                  link: String(f.get("link") || "")
+                    .trim()
+                    .split("?")[0],
                   people: f.getAll("people"),
                 })
               )
@@ -486,14 +549,47 @@ export function Frequency({ v, run }: Props) {
               required
               label="Participação"
               name="kind"
-              options={["Geral", "Diretoria", "Seleção"]}
+              options={kinds}
               value={kind}
               onChange={choose}
             />
+            {kind === "Geral" && (
+              <p>Todos os integrantes ativos serão convocados.</p>
+            )}
             {kind === "Diretoria" && (
               <Pick required label="Diretoria" name="team" options={v.teams} />
             )}
-            {kind === "Seleção" && (
+            <Field
+              name="end"
+              type="datetime-local"
+              label="Término (Brasília)"
+              required
+            />
+            <Field
+              name="link"
+              label="Link existente do Google Meet (opcional)"
+              type="url"
+            />
+            <small>
+              Sem link, a chamada é manual. Para coleta automática, use um Meet
+              organizado pela conta institucional.
+            </small>
+            <label>
+              <input type="checkbox" name="monitor" defaultChecked /> Acompanhar
+              frequência
+            </label>
+            <label>
+              <input type="checkbox" name="optional" /> Participação facultativa
+            </label>
+            {kind === "Projeto" && (
+              <Pick
+                required
+                name="project"
+                label="Projeto"
+                options={v.projects}
+              />
+            )}
+            {!["Diretoria", "Geral"].includes(kind) && (
               <Multi
                 required
                 name="people"
