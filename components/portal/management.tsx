@@ -1,3 +1,12 @@
+import {
+  Overview,
+  RecordTitle,
+  Absence,
+  AddAbsence,
+  SearchBar,
+  norm,
+} from "./frequency-tools";
+import { SlidersHorizontal, Settings2, CalendarCheck } from "lucide-react";
 import { Individual, Controls, Evidence, Reports } from "./attendance";
 import { defaults } from "@/lib/portal/model";
 import { useState } from "react";
@@ -280,6 +289,11 @@ export function Frequency({ v, run }: Props) {
     );
   const { warning, term } = v.rules ?? defaults;
   const [kind, choose] = useState("Seleção");
+  const [tab, switchTab] = useState(0),
+    [quick, add] = useState(false),
+    [filters, toggle] = useState(false),
+    [query, search] = useState(""),
+    [scope, show] = useState(0);
   const range = v.meetings.filter(
     (m) =>
       (!filter.start || m.date >= filter.start) &&
@@ -302,222 +316,339 @@ export function Frequency({ v, run }: Props) {
         (!filter.team || p.teams.includes(filter.team)),
     )
     .sort((a, b) => accumulated.get(b.id)! - accumulated.get(a.id)!);
-  const list = range.flatMap((m) =>
-    Object.entries(m.records).flatMap(([id, r]) => {
-      const p = byId.get(id);
-      if (
-        !p ||
-        (filter.person && filter.person !== id) ||
-        (filter.status && filter.status !== r.status) ||
-        (filter.team && !p.teams.includes(filter.team)) ||
-        (filter.min && (totals.get(id) ?? 0) < Number(filter.min))
-      )
-        return [];
-      return [{ m, r, p }];
-    }),
+  const list = [...range]
+    .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
+    .flatMap((m) =>
+      Object.entries(m.records).flatMap(([id, r]) => {
+        const p = byId.get(id);
+        if (
+          !p ||
+          !norm(p.name + " " + m.title).includes(norm(query)) ||
+          (filter.person && filter.person !== id) ||
+          (filter.status && filter.status !== r.status) ||
+          (filter.team && !(r.teams ?? p.teams).includes(filter.team)) ||
+          (filter.min && (totals.get(id) ?? 0) < Number(filter.min))
+        )
+          return [];
+        return [{ m, r, p }];
+      }),
+    );
+  const requiredRows = list
+    .filter(
+      ({ m, r }) =>
+        !m.optional &&
+        !m.cancelled &&
+        m.monitor !== false &&
+        r.status !== "Não convocado",
+    )
+    .map(({ r }) => r);
+  const visible = list.filter(
+    ({ m, r }) =>
+      scope === 0 ||
+      (!m.cancelled &&
+        m.monitor !== false &&
+        (scope === 1
+          ? !m.optional && ["Ausente", "Falta justificada"].includes(r.status)
+          : scope === 2
+            ? r.status === "Pendente"
+            : r.status === "Justificativa em análise")),
   );
   return (
-    <>
+    <div className="freq-page">
       <div className="bar">
         <h1>Frequência</h1>
-        <button className="primary" onClick={() => create(true)}>
+        <button
+          className="freq-settings"
+          aria-label="Configurações e integrações"
+          onClick={() => switchTab(2)}
+        >
+          <Settings2 size={19} />{" "}
+          {v.meetConnected ? "Meet conectado" : "Conectar Meet"}
+        </button>
+      </div>
+      <Overview rows={requiredRows} countExcused={v.countExcused} />
+      <div className="freq-actions">
+        <AddAbsence open={() => add(true)} />
+        <button className="btn" onClick={() => create(true)}>
           <Plus size={16} />
           Nova reunião
         </button>
       </div>
-      {v.me.id !== "root" && (
-        <details>
-          <summary>Minha frequência</summary>
-          <Individual v={v} run={run} target="" />
-        </details>
-      )}
-      <Controls v={v} run={run} range={range} />
-      <section className="box">
-        <h2>Faltas injustificadas em reuniões</h2>
-        <p>
-          Abra o registro do integrante, selecione “Falta injustificada” e
-          salve. Pendências e faltas justificadas não contam para os alertas.
-        </p>
-        <small>
-          {warning} faltas · aviso por e-mail. {term} faltas · revisão do
-          primeiro termo de alerta indisciplinar. Acima de {term} · possíveis
-          medidas mais graves.
-        </small>
-        {flagged.length > 0 && <strong>Acumulado de todo o histórico</strong>}
-        {flagged.map((p) => {
-          const n = accumulated.get(p.id)!;
-          const status = v.absenceWarnings?.[p.id];
-          return (
-            <div className="grid gap-1 border-t pt-2" key={p.id}>
-              <strong>
-                {p.name} · {n} faltas
-              </strong>
-              <span className={n >= term ? "text-rose-300" : "text-amber-300"}>
-                {n > term
-                  ? "Avaliar medidas adicionais"
-                  : n === term
-                    ? "Primeiro termo de alerta indisciplinar"
-                    : "Acompanhar frequência"}
-              </span>
-              {n >= term && (
-                <details>
-                  <summary>Minuta para revisão</summary>
-                  <p>Primeiro termo de alerta indisciplinar · {p.name}</p>
-                  <p>
-                    Foram registradas {n} faltas injustificadas em reuniões
-                    obrigatórias da LaIA. Solicitamos a conferência das datas e
-                    a apresentação de eventuais justificativas à Diretoria
-                    Executiva ou à DOH.
-                  </p>
-                  {v.meetings
-                    .filter(
-                      (m) =>
-                        !m.optional &&
-                        !m.cancelled &&
-                        m.records[p.id]?.status === "Ausente",
-                    )
-                    .map((m) => (
-                      <p key={m.id}>
-                        {day(m.date)} · {m.title}
-                      </p>
-                    ))}
-                </details>
-              )}
-              <small>
-                {status === "sent"
-                  ? "Aviso enviado"
-                  : status === "pending"
-                    ? "Aviso na fila de envio"
-                    : status === "failed"
-                      ? "Aviso não enviado. Confira o e-mail do integrante."
-                      : "Sem envio registrado"}
-              </small>
-            </div>
-          );
-        })}
-      </section>
-      {v.me.role === "EXECUTIVE" && (
-        <label>
-          <input
-            type="checkbox"
-            checked={v.countExcused}
-            onChange={(e) => {
-              if (confirm("Recalcular a frequência de todos os integrantes?"))
-                void run({ action: "policy", count: e.target.checked });
-            }}
-          />{" "}
-          Incluir justificadas apenas no cálculo do percentual de presença
-        </label>
-      )}
-      <form
-        className="filters"
-        onChange={(e) =>
-          set(
-            Object.fromEntries(new FormData(e.currentTarget)) as Record<
-              string,
-              string
-            >,
-          )
-        }
-        onReset={() => set({})}
-      >
-        <Pick
-          name="person"
-          label="Integrante"
-          empty="Todos"
-          options={v.people}
-        />
-        <Pick name="team" label="Diretoria" empty="Todas" options={v.teams} />
-        <Pick
-          name="meeting"
-          label="Reunião"
-          empty="Todas"
-          options={v.meetings.map((m) => ({
-            id: m.id,
-            name: m.title + " · " + day(m.date),
-          }))}
-        />
-        <Field name="start" label="De" type="date" />
-        <Field name="end" label="Até" type="date" />
-        <Pick
-          name="status"
-          label="Situação"
-          empty="Todas"
-          options={situations}
-        />
-        <Pick name="kind" label="Tipo" options={kinds} empty="Todos" />
-        <Field type="number" label="Mínimo de injustificadas" name="min" />
-        <button type="reset" className="btn">
-          Limpar
-        </button>
-      </form>
-      {v.people
-        .filter((p) => p.id === filter.person)
-        .map((p) => (
-          <Summary key={p.id} p={p} v={{ ...v, meetings: range }} />
+      <nav aria-label="Painéis de frequência" className="freq-nav">
+        {["Histórico", "Estatísticas", "Gestão"].map((x, i) => (
+          <button key={x} aria-pressed={tab === i} onClick={() => switchTab(i)}>
+            {x}
+          </button>
         ))}
-      <Reports list={list} countExcused={v.countExcused} />
-      {!list.length && <Empty>Nenhum registro de frequência encontrado.</Empty>}
-      <Pages
-        items={list}
-        render={({ m, r, p }) => (
-          <details className="box" key={m.id + p.id + r.at}>
-            <summary>
-              {p.name} · {attendanceLabel(r.status)} · {m.title} · {day(m.date)}{" "}
-              às {m.time}
-            </summary>
-            <strong>
-              Faltas injustificadas acumuladas · {accumulated.get(p.id)}
-            </strong>
-            <p>
-              {m.kind} {m.team} · {m.description} {m.notes}
-            </p>
-            <small>
-              Registro de {v.names[r.actor] || r.actor} · {stamp(r.at)}
-            </small>
-            <Evidence {...{ v, run, m, r, person: p.id }} admin />
-            {p.id !== v.me.id &&
-              !m.cancelled &&
-              m.monitor !== false &&
-              r.status !== "Justificativa em análise" && (
-                <Form
-                  submit={(f) =>
-                    run({
-                      ...Object.fromEntries(f),
-                      action: "attendance",
-                      id: m.id,
-                      person: p.id,
-                    })
-                  }
-                >
-                  <Pick
-                    required
-                    label="Frequência"
-                    name="status"
-                    options={situations.filter(
-                      (o) =>
-                        o.id !== "Justificativa em análise" &&
-                        (!m.optional || o.id !== "Ausente"),
-                    )}
-                    value={r.status}
-                  />
-                  <Field
-                    name="reason"
-                    type="area"
-                    label="Motivo da alteração"
-                    required
-                  />
-                  <Field
-                    name="notes"
-                    type="area"
-                    label="Observações"
-                    value={r.notes}
-                  />
-                </Form>
+      </nav>
+      {tab !== 2 && (
+        <div className="freq-search">
+          <SearchBar value={query} change={search} />
+          <button
+            className="btn"
+            aria-expanded={filters}
+            onClick={() => toggle(!filters)}
+          >
+            <SlidersHorizontal size={16} />
+            Filtros{Object.values(filter).filter(Boolean).length || ""}
+          </button>
+        </div>
+      )}
+      <div hidden={!filters || tab === 2}>
+        <form
+          className="filters"
+          onChange={(e) =>
+            set(
+              Object.fromEntries(new FormData(e.currentTarget)) as Record<
+                string,
+                string
+              >,
+            )
+          }
+          onReset={() => set({})}
+        >
+          <Pick
+            name="person"
+            label="Integrante"
+            empty="Todos"
+            options={v.people}
+          />
+          <Pick name="team" label="Diretoria" empty="Todas" options={v.teams} />
+          <Pick
+            name="meeting"
+            label="Reunião"
+            empty="Todas"
+            options={v.meetings.map((m) => ({
+              id: m.id,
+              name: m.title + " · " + day(m.date),
+            }))}
+          />
+          <Field name="start" label="De" type="date" />
+          <Field name="end" label="Até" type="date" />
+          <Pick
+            name="status"
+            label="Situação"
+            empty="Todas"
+            options={situations}
+          />
+          <Pick name="kind" label="Tipo" options={kinds} empty="Todos" />
+          <Field type="number" label="Mínimo de injustificadas" name="min" />
+          <button type="reset" className="btn">
+            Limpar
+          </button>
+        </form>
+      </div>
+      {tab === 2 && (
+        <>
+          {" "}
+          <Controls v={v} run={run} range={range} />
+          {v.me.role === "EXECUTIVE" && (
+            <label>
+              <input
+                type="checkbox"
+                checked={v.countExcused}
+                onChange={(e) => {
+                  if (
+                    confirm("Recalcular a frequência de todos os integrantes?")
+                  )
+                    void run({ action: "policy", count: e.target.checked });
+                }}
+              />{" "}
+              Incluir justificadas apenas no cálculo do percentual de presença
+            </label>
+          )}
+        </>
+      )}
+      {tab === 1 && (
+        <>
+          <Reports list={list} countExcused={v.countExcused} />
+          <details className="box">
+            <summary>Alertas de frequência · {flagged.length}</summary>{" "}
+            <section className="box">
+              <h2>Faltas injustificadas em reuniões</h2>
+              <p>
+                Abra o registro do integrante, selecione “Falta injustificada” e
+                salve. Pendências e faltas justificadas não contam para os
+                alertas.
+              </p>
+              <small>
+                {warning} faltas · aviso por e-mail. {term} faltas · revisão do
+                primeiro termo de alerta indisciplinar. Acima de {term} ·
+                possíveis medidas mais graves.
+              </small>
+              {flagged.length > 0 && (
+                <strong>Acumulado de todo o histórico</strong>
               )}
+              {flagged.map((p) => {
+                const n = accumulated.get(p.id)!;
+                const status = v.absenceWarnings?.[p.id];
+                return (
+                  <div className="grid gap-1 border-t pt-2" key={p.id}>
+                    <strong>
+                      {p.name} · {n} faltas
+                    </strong>
+                    <span
+                      className={n >= term ? "text-rose-300" : "text-amber-300"}
+                    >
+                      {n > term
+                        ? "Avaliar medidas adicionais"
+                        : n === term
+                          ? "Primeiro termo de alerta indisciplinar"
+                          : "Acompanhar frequência"}
+                    </span>
+                    {n >= term && (
+                      <details>
+                        <summary>Minuta para revisão</summary>
+                        <p>Primeiro termo de alerta indisciplinar · {p.name}</p>
+                        <p>
+                          Foram registradas {n} faltas injustificadas em
+                          reuniões obrigatórias da LaIA. Solicitamos a
+                          conferência das datas e a apresentação de eventuais
+                          justificativas à Diretoria Executiva ou à DOH.
+                        </p>
+                        {v.meetings
+                          .filter(
+                            (m) =>
+                              !m.optional &&
+                              !m.cancelled &&
+                              m.records[p.id]?.status === "Ausente",
+                          )
+                          .map((m) => (
+                            <p key={m.id}>
+                              {day(m.date)} · {m.title}
+                            </p>
+                          ))}
+                      </details>
+                    )}
+                    <small>
+                      {status === "sent"
+                        ? "Aviso enviado"
+                        : status === "pending"
+                          ? "Aviso na fila de envio"
+                          : status === "failed"
+                            ? "Aviso não enviado. Confira o e-mail do integrante."
+                            : "Sem envio registrado"}
+                    </small>
+                  </div>
+                );
+              })}
+            </section>
           </details>
-        )}
-      />
+        </>
+      )}
+      {tab === 0 && (
+        <>
+          {" "}
+          {v.me.id !== "root" && (
+            <details>
+              <summary>Minha frequência</summary>
+              <Individual v={v} run={run} target="" />
+            </details>
+          )}
+          <div className="freq-chips">
+            {["Todos", "Faltas", "Pendentes", "Em análise"].map((x, i) => (
+              <button
+                key={x}
+                aria-pressed={i === scope}
+                onClick={() => show(i)}
+              >
+                {x}
+              </button>
+            ))}
+          </div>
+          {v.people
+            .filter((p) => p.id === filter.person)
+            .map((p) => (
+              <Summary key={p.id} p={p} v={{ ...v, meetings: range }} />
+            ))}
+          {!visible.length && (
+            <div className="freq-empty">
+              <CalendarCheck size={28} />
+              <strong>
+                {v.meetings.length
+                  ? "Nenhum registro nesta seleção"
+                  : "Nenhuma reunião registrada"}
+              </strong>
+              <small>
+                {v.meetings.length
+                  ? "Altere a busca ou os filtros para ver outros registros."
+                  : "Cadastre uma reunião e selecione os convocados para iniciar a chamada."}
+              </small>
+              {!v.meetings.length && (
+                <button className="btn" onClick={() => create(true)}>
+                  Cadastrar reunião
+                </button>
+              )}
+            </div>
+          )}
+          <Pages
+            key={scope + query + JSON.stringify(filter)}
+            items={visible}
+            render={({ m, r, p }) => (
+              <details className="box" key={m.id + p.id + r.at}>
+                <RecordTitle name={p.name} m={m} r={r} />
+                <strong>
+                  Faltas injustificadas acumuladas · {accumulated.get(p.id)}
+                </strong>
+                <p>
+                  {m.kind} {m.team} · {m.description} {m.notes}
+                </p>
+                <small>
+                  Registro de {v.names[r.actor] || r.actor} · {stamp(r.at)}
+                </small>
+                <Evidence {...{ v, run, m, r, person: p.id }} admin />
+                {p.id !== v.me.id &&
+                  !m.cancelled &&
+                  m.monitor !== false &&
+                  r.status !== "Justificativa em análise" && (
+                    <Form
+                      submit={(f) =>
+                        run({
+                          ...Object.fromEntries(f),
+                          action: "attendance",
+                          id: m.id,
+                          person: p.id,
+                        })
+                      }
+                    >
+                      <Pick
+                        required
+                        label="Frequência"
+                        name="status"
+                        options={situations.filter(
+                          (o) =>
+                            o.id !== "Justificativa em análise" &&
+                            (!m.optional || o.id !== "Ausente"),
+                        )}
+                        value={r.status}
+                      />
+                      <Field
+                        name="reason"
+                        type="area"
+                        label="Motivo da alteração"
+                        required
+                      />
+                      <Field
+                        name="notes"
+                        type="area"
+                        label="Observações"
+                        value={r.notes}
+                      />
+                    </Form>
+                  )}
+              </details>
+            )}
+          />
+        </>
+      )}
+      {quick && (
+        <Absence
+          v={v}
+          run={run}
+          close={() => add(false)}
+          create={() => create(true)}
+        />
+      )}
       {adding && (
         <Modal title="Nova reunião" close={() => create(false)}>
           <Form
@@ -601,6 +732,6 @@ export function Frequency({ v, run }: Props) {
           </Form>
         </Modal>
       )}
-    </>
+    </div>
   );
 }

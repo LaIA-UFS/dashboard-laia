@@ -128,7 +128,21 @@ export async function POST(req: NextRequest) {
       code_challenge_method: "S256",
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     }).toString();
-    const response = NextResponse.redirect(url, 303);
+    // A navegação para o Google começa depois de concluir o POST local.
+    const target = url.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+    const response = new NextResponse(
+      '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url=' +
+        target +
+        '"><a href="' +
+        target +
+        '">Continuar no Google</a></html>',
+      {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      },
+    );
     response.cookies.set(
       cookie,
       await sealData(

@@ -1,3 +1,4 @@
+import { Overview, RecordTitle } from "./frequency-tools";
 import { GoogleResult } from "./google-result";
 import { useState } from "react";
 import {
@@ -134,15 +135,24 @@ export function Individual({ v, run }: Props) {
     .filter((m) => m.records[person] && m.monitor !== false)
     .sort((a, b) => b.date.localeCompare(a.date));
   return (
-    <>
+    <div className="freq-page">
+      <h1>Minha frequência</h1>
+      <Overview
+        countExcused={v.countExcused}
+        rows={list
+          .filter(
+            (m) =>
+              !m.optional &&
+              !m.cancelled &&
+              m.records[person].status !== "Não convocado",
+          )
+          .map((m) => m.records[person])}
+      />
       <section className="box">
-        <h2>Minha frequência · {s.rate}</h2>
-        <p>{s.called} reuniões obrigatórias</p>
-        <strong>{s.absent} faltas injustificadas</strong>
-        <p>
-          {s.present} presenças · {s.partial} parciais · {s.excused}{" "}
-          justificadas · {s.review} em análise · {s.pending} pendentes
-        </p>
+        <strong>
+          {s.called} convocações · {s.partial} presenças parciais · {s.review}{" "}
+          em análise
+        </strong>
         <small>
           Presenças parciais e pendências não geram faltas. Vincule a conta
           usada no Meet em Meu perfil.
@@ -180,10 +190,7 @@ export function Individual({ v, run }: Props) {
         items={list}
         render={(m) => (
           <details key={m.id + m.records[person].at} className="box">
-            <summary>
-              {day(m.date)} · {m.title} ·{" "}
-              {m.cancelled ? "Cancelada" : label(m.records[person])}
-            </summary>
+            <RecordTitle m={m} r={m.records[person]} />
             <p>
               {m.kind} {m.team} · {m.time} {m.optional ? "· Facultativa" : ""}
             </p>
@@ -191,7 +198,7 @@ export function Individual({ v, run }: Props) {
           </details>
         )}
       />
-    </>
+    </div>
   );
 }
 export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
@@ -511,7 +518,7 @@ export function Reports({
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   return (
-    <details className="box">
+    <details open className="box">
       <summary>
         Indicadores e evolução mensal · {rows.length} convocações obrigatórias
       </summary>
