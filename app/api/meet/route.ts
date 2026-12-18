@@ -29,11 +29,6 @@ export async function POST(req: NextRequest) {
     const session = await getSession();
     check(session && !session.trial);
     const institution = req.nextUrl.searchParams.has("institution");
-    check(
-      institution
-        ? session.user.role === "EXECUTIVE"
-        : session.user.id !== "root",
-    );
     if (req.nextUrl.searchParams.has("check")) {
       check(session.user.role === "EXECUTIVE");
       const input = z
@@ -78,6 +73,11 @@ export async function POST(req: NextRequest) {
         );
       }
     }
+    check(
+      institution
+        ? session.user.role === "EXECUTIVE"
+        : session.user.id !== "root",
+    );
     const dest = origin() + (institution ? "/frequencia" : "/perfil");
     if (req.nextUrl.searchParams.has("sync")) {
       check(institution && session.state.sheetAccess);
