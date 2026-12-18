@@ -91,13 +91,13 @@ export async function POST(req: NextRequest) {
       });
       return NextResponse.redirect(dest, 303);
     }
-    if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET)
+    if (!process.env.GOOGLE_MEET_CLIENT_ID || !process.env.GOOGLE_MEET_CLIENT_SECRET)
       return NextResponse.redirect(dest + "?google=config", 303);
     const state = randomBytes(32).toString("base64url"),
       verifier = randomBytes(48).toString("base64url");
     const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     url.search = new URLSearchParams({
-      client_id: process.env.GOOGLE_CLIENT_ID,
+      client_id: process.env.GOOGLE_MEET_CLIENT_ID,
       redirect_uri: redirectUri(),
       response_type: "code",
       scope: "openid email" + (institution ? " " + scope : ""),

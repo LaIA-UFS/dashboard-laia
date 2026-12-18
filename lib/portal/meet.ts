@@ -11,8 +11,8 @@ export async function googleToken(fields: Record<string, string>) {
     method: "POST",
     body: new URLSearchParams({
       ...fields,
-      client_id: process.env.GOOGLE_CLIENT_ID!,
-      client_secret: process.env.GOOGLE_CLIENT_SECRET!,
+      client_id: process.env.GOOGLE_MEET_CLIENT_ID!,
+      client_secret: process.env.GOOGLE_MEET_CLIENT_SECRET!,
     }),
     signal: AbortSignal.timeout(8000),
     cache: "no-store",
