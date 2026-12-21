@@ -12,14 +12,8 @@ import {
   type Task,
   type View,
   type Notice,
-  type Message,
 } from "./model.ts";
 
-export function participates(user: User, message: Message) {
-  return (
-    message.sender === user.id || Object.hasOwn(message.recipients, user.id)
-  );
-}
 export function visible(user: User, t: Task) {
   return !t.archived && (canManage(user, t) || t.people.includes(user.id));
 }
@@ -27,7 +21,7 @@ export function notify(
   s: State,
   user: string,
   text: string,
-  resource: Partial<Pick<Notice, "event" | "task" | "message" | "key">>,
+  resource: Partial<Pick<Notice, "event" | "task" | "key">>,
 ) {
   if (
     resource.key &&
@@ -106,11 +100,8 @@ export function canOpen(s: State, user: User, id: string) {
     (e) => !e.source && e.files.some((f) => f.id === id),
   );
   if (event) return event.files.find((f) => f.id === id)!;
-  const message = s.messages.find((m) => m.files.some((f) => f.id === id));
-  check(
-    (task && visible(user, task)) || (message && participates(user, message)),
-  );
-  return (task ?? message)!.files.find((f) => f.id === id)!;
+  check(task && visible(user, task));
+  return task.files.find((f) => f.id === id)!;
 }
 export function projectView(s: State, user: User, section: string): View {
   const admin = user.role === "EXECUTIVE",
@@ -119,7 +110,6 @@ export function projectView(s: State, user: User, section: string): View {
   check(
     [
       "tarefas",
-      "mensagens",
       "notificacoes",
       "gestao",
       "frequencia",
@@ -170,8 +160,7 @@ export function projectView(s: State, user: User, section: string): View {
       n.user === user.id && canReceiveNotice(user, n.key) &&
       (!n.event || events.some((e) => e.id === n.event)) &&
       (!n.task || ids.has(n.task)) &&
-      (!n.message ||
-        s.messages.some((m) => m.id === n.message && participates(user, m))),
+      !n.message,
   );
   const showTasks = manage || section === "tarefas" || agenda;
   const people =
@@ -201,20 +190,9 @@ export function projectView(s: State, user: User, section: string): View {
                     : u.teams.filter((t) => user.teams.includes(t)),
                 },
           );
-  const messages =
-    manage || section === "mensagens"
-      ? s.messages
-          .filter((m) => participates(user, m))
-          .map((m) =>
-            m.sender === user.id
-              ? m
-              : { ...m, recipients: { [user.id]: m.recipients[user.id] } },
-          )
-      : [];
   const names = new Set([
     user.id,
     ...people.map((p) => p.id),
-    ...messages.map((m) => m.sender),
   ]);
   if (showTasks && !agenda)
     for (const t of tasks)
@@ -267,7 +245,6 @@ export function projectView(s: State, user: User, section: string): View {
               previousPeople: undefined,
             }))
         : [],
-    messages,
     notices: section === "notificacoes" ? notices : [],
     unread:
       notices.filter((n) => !n.read).length +

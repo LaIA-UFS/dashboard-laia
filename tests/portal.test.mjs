@@ -2,7 +2,6 @@ import { asPresident } from "./president.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID, createHmac } from "node:crypto";
-import { PDFDocument } from "pdf-lib";
 import { hashPassword, ADMIN_EMAIL } from "../lib/auth/credentials.ts";
 import {
   syncDirectory,
@@ -11,8 +10,8 @@ import {
   Problem,
 } from "../lib/portal/accounts.ts";
 import { mutate } from "../lib/portal/actions.ts";
-import { canOpen, projectView, reminders } from "../lib/portal/access.ts";
-import { readState, readValue, transact } from "../lib/portal/store.ts";
+import { projectView, reminders } from "../lib/portal/access.ts";
+import { readState, transact } from "../lib/portal/store.ts";
 import { accountRequest, strong, limit } from "../lib/portal/signup.ts";
 import { stats, overdue } from "../lib/portal/model.ts";
 
@@ -297,102 +296,13 @@ test("Somente o autor com papel de gestão exclui a tarefa de todos, inclusive a
     assert.ok(s.audit.some((a) => a.target === id));
   }
 });
-test("PDF privado, leitura individual, envio coletivo sem duplicação", async () => {
-  const doc = await PDFDocument.create();
-  doc.addPage();
-  const pdf = new File([await doc.save()], "arquivo.pdf", {
-    type: "application/pdf",
-  });
-  const a = {
-    action: "send",
-    subject: "Aviso",
-    body: "Texto",
-    all: false,
-    teams: ["Ensino"],
-    people: [first],
-  };
-  await assert.rejects(mutate(d.sid, a), Problem);
-  await assert.rejects(
-    mutate(admin, a, [
-      new File(["%PDF-1.7"], "x.pdf", { type: "application/pdf" }),
-    ]),
-    Problem,
-  );
-  await assert.rejects(mutate(m.sid, a), Problem);
-  const request = randomUUID();
-  await Promise.all([
-    mutate(admin, { ...a, request }, [pdf]),
-    mutate(admin, { ...a, request }, [pdf]),
-  ]);
-  assert.equal((await readState()).messages.length, 1);
-  const msg = (await view(m.sid, "mensagens")).messages[0];
-  assert.equal(Object.keys(msg.recipients).length, 1);
-  const id = msg.files[0].id,
-    s = await readState();
-  const outside = { ...s.users[other], role: "EXECUTIVE" };
-  const recipient = { ...s.users[first], role: "EXECUTIVE" };
-  const copy = structuredClone(s);
-  copy.notices.push({
-    ...s.notices.find((n) => n.message === msg.id),
-    user: other,
-  });
-  copy.audit.unshift({
-    actor: "root",
-    target: msg.id,
-    text: "Mensagem enviada · Reservado",
-    at: msg.at,
-  });
-  for (const section of ["gestao", "mensagens", "notificacoes"]) {
-    const result = projectView(copy, outside, section);
-    assert.equal(result.messages.length, 0);
-    assert.ok(!result.notices.some((n) => n.message === msg.id));
-    assert.ok(!JSON.stringify(result.audit).includes("Reservado"));
+test("Mensagens desativadas, inclusive para a Executiva", async () => {
+  for (const sid of [admin, d.sid, m.sid]) {
+    await assert.rejects(view(sid, "mensagens"), Problem);
+    await assert.rejects(mutate(sid, { action: "send", subject: "Aviso",
+      body: "Texto", all: true, teams: [], people: [] }));
   }
-  assert.ok(!s.audit.some((row) => row.text.includes(a.subject)));
-  assert.throws(() => canOpen(s, outside, id), Problem);
-  assert.equal(canOpen(s, s.users.root, id).id, id);
-  assert.deepEqual(
-    Object.keys(projectView(s, recipient, "mensagens").messages[0].recipients),
-    [first],
-  );
-  assert.equal(canOpen(s, s.users[first], id).name, "arquivo.pdf");
-  assert.throws(() => canOpen(s, s.users[other], id), Problem);
-  assert.equal(Buffer.from(await readValue(id), "base64").length, pdf.size);
-  assert.equal((await view(m.sid, "notificacoes")).unread, 1);
-  await mutate(m.sid, { action: "read", id: msg.id });
-  const recipients = (await view(admin, "mensagens")).messages[0].recipients;
-  assert.equal(Object.keys(recipients).length, 3);
-  assert.ok(recipients[first]);
-  assert.equal(recipients[second], null);
-  await mutate(admin, { ...a, teams: [] });
-  await mutate(admin, { ...a, all: true });
-  assert.equal((await view(admin, "mensagens")).messages.length, 3);
-  assert.equal(
-    (await view(admin, "notificacoes")).notices.filter(
-      (n) => n.message === msg.id,
-    ).length,
-    1,
-  );
-  const messages = (await view(m.sid, "mensagens")).messages;
-  await assert.rejects(
-    mutate(d.sid, { action: "readMessages", ids: messages.map((m) => m.id) }),
-    Problem,
-  );
-  await mutate(m.sid, {
-    action: "readMessages",
-    ids: messages.map((m) => m.id),
-  });
-  assert.ok(
-    (await view(m.sid, "mensagens")).messages.every((m) => m.recipients[first]),
-  );
-  const remove = { action: "deleteMessage", id: msg.id };
-  await assert.rejects(mutate(m.sid, remove), Problem);
-  await mutate(admin, remove);
-  assert.equal(await readValue(id), null);
-  assert.ok(!(await readState()).notices.some((n) => n.message === msg.id));
-  assert.ok(
-    !(await view(m.sid, "mensagens")).messages.some((x) => x.id === msg.id),
-  );
+  assert.ok(!("messages" in await view(admin, "gestao")));
 });
 test("reuniões, justificativas, pendências e política de cálculo", async (t) => {
   const president = await asPresident(t);
@@ -638,7 +548,7 @@ test("migração preserva autoria, encerra acesso coletivo após login e revoga 
   assert.equal(current(await readState(), session.sid).role, "EXECUTIVE");
   await assert.rejects(view(admin), Problem);
   assert.equal(await authenticate(ADMIN_EMAIL, pw, "local"), null);
-  assert.deepEqual((await readState()).messages, before.messages);
+  assert.deepEqual((await readState()).tasks, before.tasks);
   members.at(-1).Status = "Desvinculado";
   await syncDirectory(members, projects);
   await assert.rejects(view(session.sid), Problem);

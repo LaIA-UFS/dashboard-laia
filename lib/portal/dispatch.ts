@@ -3,7 +3,7 @@ import { ADMIN_EMAIL } from "../auth/credentials.ts";
 import { sendNotification } from "web-push";
 import { transact, readState } from "./store.ts";
 import { deliver } from "./mail.ts";
-import { participates, visible } from "./access.ts";
+import { visible } from "./access.ts";
 import { attendancePath, canReceiveNotice, canRecordAttendance, defaults, stats, type State, type Job } from "./model.ts";
 
 async function send(s: State, j: Job) {
@@ -58,15 +58,14 @@ async function send(s: State, j: Job) {
         /^.+\/\d{4}-\d\d-\d\d\/\d{4}-\d\d-\d\d$/.test(n.key) &&
         !scheduled(s, u).some((x) => x.key === n.key)) ||
       (n.task && !s.tasks.some((t) => t.id === n.task && visible(u, t))) ||
-      (n.message &&
-        !s.messages.some((m) => m.id === n.message && participates(u, m)))
+      n.message
     )
       return "failed";
     const path = n.key?.startsWith("freq/")?attendancePath(u):n.event
       ? "/calendario?id=" + n.event
       : n.task
         ? "/tarefas?id=" + n.task
-        : "/mensagens?id=" + n.message;
+        : "/notificacoes";
     await sendNotification(
       { endpoint: sub.endpoint, keys: sub.keys },
       JSON.stringify({ id: n.id, path }),

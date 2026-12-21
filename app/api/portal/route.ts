@@ -153,7 +153,6 @@ export async function POST(request: Request) {
         "meeting",
         "event",
         "task",
-        "send",
         "advance",
         "approval",
       ].includes(input.action)

@@ -69,7 +69,6 @@ const schema = z.discriminatedUnion("action", [
     advance,
     remove: ids.default([]),
   }),
-  z.object({ action: z.literal("deleteMessage"), id }),
   z.object({ action: z.literal("approval"), id, approve: z.boolean() }),
   z.object({
     action: z.literal("account"),
@@ -121,16 +120,6 @@ const schema = z.discriminatedUnion("action", [
     ]),
     note: text,
   }),
-  z.object({
-    action: z.literal("send"),
-    subject: title,
-    body: text.min(1),
-    all: z.boolean(),
-    people: ids,
-    teams,
-  }),
-  z.object({ action: z.literal("read"), id }),
-  z.object({ action: z.literal("readMessages"), ids: ids }),
   z.object({ action: z.literal("seen"), id: id.optional() }),
   z.object({
     action: z.literal("meeting"),
@@ -328,8 +317,7 @@ export async function mutate(
       !files.length ||
         a.action === "justify" ||
         a.action === "event" ||
-        a.action === "task" ||
-        a.action === "send",
+        a.action === "task",
     );
     if (
       request &&
@@ -337,7 +325,6 @@ export async function mutate(
         a.action,
       ) ||
         a.action === "event" ||
-        a.action === "send" ||
         a.action === "task" ||
         a.action === "meeting")
     ) {
@@ -486,25 +473,6 @@ export async function mutate(
           p.id,
           a.approve ? "Conta individual aprovada" : "Solicitação recusada",
         );
-        break;
-      }
-      case "deleteMessage": {
-        const m = s.messages.find((m) => m.id === a.id);
-        check(m && m.sender === u.id);
-        s.messages = s.messages.filter((x) => x.id !== a.id);
-        const removed = new Set(
-          s.notices.filter((n) => n.message === a.id).map((n) => n.id),
-        );
-        s.notices = s.notices.filter((n) => n.message !== a.id);
-        s.jobs = s.jobs?.filter((j) => !j.notice || !removed.has(j.notice));
-        for (const f of m.files)
-          if (
-            ![...s.messages, ...s.tasks].some((x) =>
-              x.files.some((y) => y.id === f.id),
-            )
-          )
-            blobs[f.id] = null;
-        audit(s, u.id, m.id, "Mensagem excluída pelo autor");
         break;
       }
       case "deleteTask": {
@@ -805,57 +773,6 @@ export async function mutate(
         for (const n of s.notices)
           if (n.user === u.id && (!a.id || n.id === a.id)) n.read = true;
         break;
-      case "readMessages": {
-        const wanted = new Set(a.ids);
-        const messages = s.messages.filter((m) => wanted.has(m.id));
-        check(
-          messages.length === wanted.size &&
-            messages.every((m) => Object.hasOwn(m.recipients, u.id)),
-        );
-        for (const m of messages) m.recipients[u.id] ??= now;
-        for (const n of s.notices)
-          if (n.user === u.id && n.message && wanted.has(n.message))
-            n.read = true;
-        break;
-      }
-      case "read": {
-        const m = s.messages.find((m) => m.id === a.id);
-        check(m && Object.hasOwn(m.recipients, u.id));
-        m.recipients[u.id] ??= now;
-        for (const n of s.notices)
-          if (n.message === a.id && n.user === u.id) n.read = true;
-        break;
-      }
-      case "send": {
-        check(admin);
-        const dest = a.all
-          ? active.map((p) => p.id)
-          : grouped(a.people, a.teams);
-        check(valid(dest), "Selecione destinatários ativos.");
-        const id = randomUUID(),
-          docs = await attachments(files, blobs);
-        s.messages.unshift({
-          id,
-          sender: u.id,
-          subject: a.subject,
-          body: a.body,
-          recipients: Object.fromEntries(dest.map((p) => [p, null])),
-          at: now,
-          files: docs,
-        });
-        for (const p of dest) {
-          notify(
-            s,
-            p,
-            (a.all ? "Comunicado" : "Mensagem") + " · " + a.subject,
-            { message: id },
-          );
-        }
-        if (!dest.includes(u.id))
-          notify(s, u.id, "Mensagem enviada · " + a.subject, { message: id });
-        audit(s, u.id, id, "Mensagem enviada");
-        break;
-      }
       case "meeting": {
         check(canRecordAttendance(u));
         check(!a.project || s.projects.some((p) => p.id === a.project));

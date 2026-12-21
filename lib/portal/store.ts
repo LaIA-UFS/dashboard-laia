@@ -86,7 +86,6 @@ function initial(): State {
     attempts: {},
     used: [],
     tasks: [],
-    messages: [],
     notices: [],
     meetings: [],
     audit: [],

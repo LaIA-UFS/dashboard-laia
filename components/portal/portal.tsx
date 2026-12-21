@@ -11,8 +11,7 @@ const screens = {
     loading,
   }),
   tarefas: dynamic(() => import("./tasks").then((m) => m.Tasks), { loading }),
-  mensagens: dynamic(() => import("./inbox").then((m) => m.Inbox), { loading }),
-  notificacoes: dynamic(() => import("./inbox").then((m) => m.Notifications), {
+  notificacoes: dynamic(() => import("./notifications").then((m) => m.Notifications), {
     loading,
   }),
   gestao: dynamic(() => import("./management").then((m) => m.Management), {
@@ -131,7 +130,7 @@ export function Portal({ section }: { section: keyof typeof screens }) {
           return false;
         }
         retry.current = null;
-        if (input.action !== "read" && input.action !== "readMessages") done("Alterações salvas.");
+        done("Alterações salvas.");
         await refresh(true);
         try {
           localStorage.setItem("portal-update", String(Date.now()));

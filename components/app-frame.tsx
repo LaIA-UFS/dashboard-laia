@@ -10,7 +10,6 @@ import { roles, canRecordAttendance } from "@/lib/portal/model";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Bell,
-  Mail,
   CalendarDays,
   ListChecks,
   UserCog,
@@ -45,7 +44,6 @@ function items(user: Person) {
     { href: "/calendario", label: "Calendário", icon: CalendarDays },
     { href: "/perfil", label: "Meu perfil", icon: UserRound },
     { href: "/notificacoes", label: "Notificações", icon: Bell },
-    { href: "/mensagens", label: "Mensagens", icon: Mail },
     ...(user.role === "MEMBER"
       ? []
       : [
@@ -146,7 +144,6 @@ export function AppFrame({
         [
           "/tarefas",
           "/calendario",
-          "/mensagens",
           "/notificacoes",
           "/gestao",
           "/frequencia",
@@ -181,7 +178,6 @@ export function AppFrame({
       ![
         "/tarefas",
         "/calendario",
-        "/mensagens",
         "/notificacoes",
         "/gestao",
         "/frequencia",
@@ -190,7 +186,6 @@ export function AppFrame({
       void refresh();
     const timer = setInterval(
       refresh,
-      location.pathname === "/mensagens" ||
         location.pathname === "/notificacoes"
         ? 8000
         : 30000,

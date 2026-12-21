@@ -68,15 +68,6 @@ export interface Task {
   files: Attachment[];
   history: EventRow[];
 }
-export interface Message {
-  id: string;
-  sender: string;
-  subject: string;
-  body: string;
-  at: string;
-  files: Attachment[];
-  recipients: Record<string, string | null>;
-}
 export function canRecordAttendance(user: Person) {
   if (user.id === "root" || user.local || user.trial || user.pending ||
       user.status !== "ACTIVE") return false;
@@ -281,7 +272,6 @@ export interface State {
   attempts: Record<string, { count: number; expires: number }>;
   used: string[];
   tasks: Task[];
-  messages: Message[];
   notices: Notice[];
   events?: CalendarEvent[];
   meetings: Meeting[];
@@ -307,7 +297,6 @@ export interface View {
   teams: string[];
   projects: ProjectRef[];
   tasks: Task[];
-  messages: Message[];
   notices: Notice[];
   events?: CalendarEvent[];
   meetings: Meeting[];

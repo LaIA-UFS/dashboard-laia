@@ -66,7 +66,6 @@ function History({ v, p }: { v: View; p: Person }) {
   const previous = v.tasks.filter(
     (t) => t.previousPeople?.includes(p.id) && !t.people.includes(p.id),
   );
-  const messages = v.messages.filter((m) => Object.hasOwn(m.recipients, p.id));
   return (
     <>
       {canRecordAttendance(v.me) && (<>
@@ -97,14 +96,6 @@ function History({ v, p }: { v: View; p: Person }) {
         {tasks.map((t) => (
           <Link className="block" key={t.id} href={"/tarefas?id=" + t.id}>
             {t.title} · {t.stage}
-          </Link>
-        ))}
-      </details>
-      <details>
-        <summary>Mensagens e documentos · {messages.length}</summary>
-        {messages.map((m) => (
-          <Link key={m.id} className="block" href={"/mensagens?id=" + m.id}>
-            {m.subject} · {stamp(m.at)} {m.files.map((f) => f.name).join(", ")}
           </Link>
         ))}
       </details>
