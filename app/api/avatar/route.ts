@@ -24,12 +24,6 @@ export async function GET(request: Request) {
     (user.role !== "EXECUTIVE" &&
       user.id !== member.id &&
       !(
-        query.get("size") === "thumbnail" &&
-        state.messages.some(
-          (m) => m.sender === member.id && Object.hasOwn(m.recipients, user.id),
-        )
-      ) &&
-      !(
         user.role === "DIRECTOR" &&
         member.teams.some((t) => user.teams.includes(t))
       ))

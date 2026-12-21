@@ -42,7 +42,8 @@ export async function login(
     };
   }
   const destination = String(formData.get("next") || "");
-  if (/^\/(tarefas|mensagens|calendario)\?id=[a-f0-9-]{32,36}$/.test(destination))
+  if (destination === "/frequencia" || destination === "/perfil?minhaFrequencia=1") redirect(destination);
+  if (/^\/(tarefas|calendario)\?id=[a-f0-9-]{32,36}$/.test(destination))
     redirect(destination);
   redirect(result.role === "MEMBER" ? "/tarefas" : "/");
 }
