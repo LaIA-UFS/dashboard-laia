@@ -71,7 +71,7 @@ export async function fetchNotionRows(
         method: body === undefined ? "GET" : "POST",
         headers: { Authorization: `Bearer ${config.token}`, "Notion-Version": "2025-09-03", "Content-Type": "application/json" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        cache: "no-store",
+        redirect: "error", cache: "no-store",
         signal: AbortSignal.timeout(15000),
       });
       if (response.status === 429 && attempt < 2) {

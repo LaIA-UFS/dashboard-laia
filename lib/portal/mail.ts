@@ -23,6 +23,7 @@ export async function deliver(
   id: string,
   pdf?: { filename: string; content: Buffer },
 ) {
+  if (pdf && to !== "laia@dcomp.ufs.br") throw Error("Destinatário inválido para ata");
   const {
     GOOGLE_CLIENT_ID: clientId,
     GOOGLE_CLIENT_SECRET: clientSecret,

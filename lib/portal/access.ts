@@ -57,7 +57,7 @@ export function reminders(s: State, user: User) {
       ...(e.source === "task" ? { task: e.id } : { event: e.id }),
     });
     if (
-      (user.email || user.contact) &&
+      user.email && !user.pending && !user.local &&
       !s.jobs?.some((j) => j.reminder === key && j.user === user.id)
     )
       (s.jobs ??= []).push({
@@ -165,6 +165,7 @@ export function projectView(s: State, user: User, section: string): View {
   const showTasks = manage || section === "tarefas" || agenda;
   const people =
     section === "contador" ||
+    section === "individual" ||
     section === "notificacoes" ||
     member ||
     (!admin && !showTasks && !frequency)
@@ -207,7 +208,7 @@ export function projectView(s: State, user: User, section: string): View {
     events: agenda ? events : undefined,
     me: identity(user),
     people,
-    names: Object.fromEntries([...names].map((id) => [id, s.users[id].name])),
+    names: Object.fromEntries([...names].filter((id) => s.users[id]).map((id) => [id, s.users[id].name])),
     teams:
       admin || frequency
         ? s.teams
@@ -252,12 +253,17 @@ export function projectView(s: State, user: User, section: string): View {
     rules: frequency ? s.rules : undefined,
     sheetAccess: frequency ? s.sheetAccess : undefined,
     sheetResult: frequency ? s.sheetResult : undefined,
-    googleAgenda: frequency ? s.googleAgenda : undefined,
+    googleAgenda: frequency && s.googleAgenda ? { ...s.googleAgenda, lease: undefined } : undefined,
     meetConnected: frequency ? !!s.meetToken : undefined,
     meetings:
       frequency || (authorized && admin && manage)
         ? s.meetings.map((m) => ({
             ...m,
+            googleEvent: m.googleEvent ? "linked" : undefined,
+            minutesLease: undefined,
+            minutesNext: undefined,
+            setupNext: undefined,
+            lease: undefined,
             original: undefined,
             resolved: undefined,
             sample:

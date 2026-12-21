@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { verifyPassword, isAllowedEmail } from "../auth/credentials.ts";
 import { transact } from "./store.ts";
+import { canRecordAttendance } from "./model.ts";
 import type { State, User, Person } from "./model.ts";
 import type { RawMember, RawProject } from "../types.ts";
 
@@ -135,7 +136,7 @@ function issue(s: State, u: User) {
       u.role === "EXECUTIVE" &&
       s.users.root.status === "ACTIVE" &&
       exec.length &&
-      exec.every((x) => x.email && x.signedIn)
+      (canRecordAttendance(u) || exec.every((x) => x.email && x.signedIn))
     ) {
       s.users.root.status = "SUSPENDED";
       revoke(s, "root");
@@ -215,6 +216,12 @@ export async function syncDirectory(
 
         audit(s, actor.id, id, "Cadastro importado · " + position);
       } else {
+        if (old.name !== name || old.role !== role || old.position !== position ||
+            old.teams.join() !== teams.join() ||
+            (m.contact !== undefined && (old.contact || "") !== m.contact.trim().toLowerCase())) {
+          s.claims = s.claims?.filter((c) => c.user !== id);
+          delete old.change;
+        }
         old.name = name;
         if (detached && !old.detached) {
           if (old.status === "ACTIVE") old.status = "DETACHED";
@@ -254,7 +261,7 @@ export async function syncDirectory(
         }
       }
       const person = s.users[id];
-      if (m.contact !== undefined) person.contact = m.contact;
+      if (m.contact !== undefined) person.contact = m.contact.trim().toLowerCase();
       if (m.suspended || detached || person.sourceBlock) {
         if (person.status !== "BANNED" && !person.manualBlock)
           person.status = m.suspended

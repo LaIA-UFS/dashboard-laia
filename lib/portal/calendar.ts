@@ -43,9 +43,12 @@ export function manages(u: User, e: Entry) {
 export function calendar(s: State, u: User): Entry[] {
   const entries = (s.events || [])
     .filter((e) => manages(u, e) || involved(e, u) || u.role === "EXECUTIVE")
-    .map((e) => ({ ...e }));
+    .map((e) => manages(u, e) ? { ...e } : {
+      ...e, people: e.people.filter((id) => id === u.id),
+      groups: e.groups.filter((team) => u.teams.includes(team)), notes: "",
+    });
   for (const m of s.meetings)
-    if (!m.eventId && !m.cancelled && ((m.googleEvent ? canRecordAttendance(u) : u.role === "EXECUTIVE") || Object.hasOwn(m.records, u.id))) {
+    if (!m.eventId && !m.cancelled && (canRecordAttendance(u) || Object.hasOwn(m.records, u.id))) {
       const start = m.date + "T" + m.time;
       entries.push({
         ...base,
@@ -57,7 +60,7 @@ export function calendar(s: State, u: User): Entry[] {
         start,
         end: m.end || start, link:m.link||"", project:m.project||"",
         source: "meeting",
-        people: m.googleEvent && !canRecordAttendance(u) ? [u.id] : Object.keys(m.records),
+        people: !canRecordAttendance(u) ? [u.id] : Object.keys(m.records),
       });
     }
   for (const t of s.tasks)
@@ -145,7 +148,6 @@ export function reminderMail(s: State, u: User, key: string) {
         ? "Sua tarefa vence " + when + "."
         : "Você tem um compromisso " + when + ".",
       e.kind + " · " + e.title,
-      e.description,
       "Diretoria: " + (e.team || "Executiva"),
       project && "Projeto: " + project,
       (task ? "Prazo de entrega: " : "Início: ") +
@@ -153,8 +155,6 @@ export function reminderMail(s: State, u: User, key: string) {
         " (Maceió)",
       e.end !== e.start && "Término: " + format(e.end),
       e.place && "Local: " + e.place,
-      e.link,
-      e.notes,
     ]
       .filter(Boolean)
       .join("\n\n"),

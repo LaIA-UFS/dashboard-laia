@@ -6,7 +6,6 @@ import { syncDirectory, current } from "../lib/portal/accounts.ts";
 import { projectView, canOpen, reminders } from "../lib/portal/access.ts";
 import { mutate } from "../lib/portal/actions.ts";
 import { transact, readState } from "../lib/portal/store.ts";
-import { accountDirectory } from "../lib/portal/signup.ts";
 import { scheduled, reminderMail } from "../lib/portal/calendar.ts";
 import { today } from "../lib/portal/model.ts";
 for (const k of Object.keys(process.env))
@@ -32,15 +31,11 @@ await syncDirectory(people, [
     participants: [first],
   },
 ]);
-assert.deepEqual(await accountDirectory(), [
-  "Pessoa 0",
-  "Pessoa 1",
-  "Pessoa 2",
-]);
 await transact((s) => {
   for (const user of ["root", director, first, other]) {
     s.sessions[user] = { user, expires: Date.now() + 600000 };
     s.users[user].pending = false;
+    if (user !== "root") s.users[user].email = s.users[user].contact;
   }
 });
 const view = async (id) => {
@@ -167,6 +162,7 @@ test("prazos seguem o card e as reuniões ocultam notas e presença", async (t) 
   });
   const m = (await view(first)).events.find((e) => e.source === "meeting");
   assert.ok(m && !m.records && !m.notes);
+  assert.deepEqual(m.people, [first]);
 });
 
 test("Meet da agenda gera uma só chamada e acompanha alterações", async () => {

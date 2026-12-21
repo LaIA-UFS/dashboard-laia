@@ -282,7 +282,7 @@ async function sync() {
           "Content-Type": "application/json",
         },
         body: body ? JSON.stringify(body) : undefined,
-        cache: "no-store",
+        redirect: "error", cache: "no-store",
         signal,
       });
       if (!r.ok) throw Error("HTTP " + r.status);

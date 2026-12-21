@@ -20,7 +20,7 @@ export function getResponseStoreConfig(env: NodeJS.ProcessEnv = process.env): St
   try {
     const endpoint = new URL(url);
     if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || endpoint.pathname !== "/") return null;
-    return { url: endpoint.origin, token, prefix: "laia:member-form:v1" };
+    return { url: endpoint.origin, token, prefix: env.VERCEL_ENV === "preview" ? "laia:preview:member-form:v1" : "laia:member-form:v1" };
   } catch { return null; }
 }
 
@@ -47,7 +47,7 @@ export function createResponseStore(config: StoreConfig, sourceId: string, fetch
   const key = (memberId: string) => `${prefix}${id(memberId)}`;
   async function command<T>(args: Array<string | number>): Promise<T> {
     try {
-      const result = await fetcher(config.url, { method: "POST", headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" }, body: JSON.stringify(args), cache: "no-store", signal: AbortSignal.timeout(8000) });
+      const result = await fetcher(config.url, { method: "POST", headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" }, body: JSON.stringify(args), redirect: "error", cache: "no-store", signal: AbortSignal.timeout(8000) });
       if (!result.ok) throw new ResponseStoreError();
       const data = await result.json() as { result?: T; error?: string };
       if (data.error || !("result" in data)) throw new ResponseStoreError();

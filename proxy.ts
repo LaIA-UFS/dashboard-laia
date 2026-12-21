@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
 export function proxy(request: NextRequest) {
+  if (process.env.VERCEL_ENV === "preview")
+    return new NextResponse("Dados institucionais indisponíveis na prévia.", {
+      status: 403, headers: { "Cache-Control": "private, no-store" },
+    });
   if (
     ["/api/meet/collect", "/api/meet","/api/entregas/retry", "/api/conta", "/api/entregas"].includes(
       request.nextUrl.pathname,

@@ -15,7 +15,7 @@ export async function googleToken(fields: Record<string, string>) {
       client_secret: process.env.GOOGLE_MEET_CLIENT_SECRET!,
     }),
     signal: AbortSignal.timeout(8000),
-    cache: "no-store",
+    redirect: "error", cache: "no-store",
   });
   check(res.ok, "Reconecte o Google Meet");
   return z
@@ -67,7 +67,7 @@ export async function collect(
         "https://meet.googleapis.com/v2/" + path + "?" + query,
         {
           headers: { Authorization: "Bearer " + token },
-          cache: "no-store",
+          redirect: "error", cache: "no-store",
           signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
         },
       );

@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { MemberSelect, PasswordMeter } from "@/components/account-fields";
+import { useState, useSyncExternalStore } from "react";
+import { PasswordMeter } from "@/components/account-fields";
 import Link from "next/link";
 import { Required } from "@/components/portal/common";
 import { Input } from "@/components/ui/input";
@@ -52,38 +52,11 @@ function AccountForm({ url }: { url: string }) {
   const code = action ? params.get(action) : null;
   const [selected, select] = useState("");
   const [password, type] = useState(""),
-    [people, setPeople] = useState<string[]>([]),
-    [directoryLoading, setDirectoryLoading] = useState(action === "register"),
     [show, toggle] = useState(false),
     [busy, lock] = useState(false),
     [error, fail] = useState(""),
     [message, done] = useState("");
   const creating = action === "reset" || action === "register";
-  useEffect(() => {
-    if (action !== "register") return;
-    let active = true;
-    request({ action: "directory" })
-      .then((result) => {
-        if (!active) return;
-        setPeople(result.people);
-        if (!result.people.length)
-          fail("Não há integrantes elegíveis para criar uma conta.");
-      })
-      .catch((e) => {
-        if (active)
-          fail(
-            e instanceof Error
-              ? e.message
-              : "Não foi possível carregar os integrantes.",
-          );
-      })
-      .finally(() => {
-        if (active) setDirectoryLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [action]);
   return (
     <main className="grid min-h-dvh place-items-center bg-grid px-3 py-3">
       <section className="w-full min-w-0 max-w-md rounded-3xl border border-white/10 bg-[linear-gradient(160deg,#1e1a32,#0d101b)] p-5 shadow-xl sm:px-7">
@@ -101,7 +74,7 @@ function AccountForm({ url }: { url: string }) {
                 e.preventDefault();
                 const f = new FormData(e.currentTarget);
                 if (action === "register" && !selected) {
-                  fail("Selecione seu nome na lista.");
+                  fail("Digite seu nome completo.");
                   return;
                 }
                 if (creating && f.get("password") !== f.get("repeat")) {
@@ -131,15 +104,14 @@ function AccountForm({ url }: { url: string }) {
               {action === "register" && (
                 <>
                   <p className="text-sm text-muted-foreground">
-                    Selecione seu nome e confirme o e-mail cadastrado na liga. A
+                    Digite seu nome completo e confirme o e-mail cadastrado na liga. A
                     Diretoria Executiva vai analisar sua solicitação.
                   </p>
-                  <MemberSelect
-                    people={people}
-                    loading={directoryLoading}
-                    value={selected}
-                    select={select}
-                  />
+                  <label>
+                    Nome completo<Required />
+                    <Input name="name" autoComplete="name" value={selected}
+                      onChange={(e) => select(e.target.value)} minLength={2} maxLength={180} required />
+                  </label>
                 </>
               )}
               {(action === "register" || action === "recover") && (
@@ -203,7 +175,7 @@ function AccountForm({ url }: { url: string }) {
               )}
               <Button
                 className="h-11"
-                disabled={busy || (action === "register" && directoryLoading)}
+                disabled={busy}
               >
                 {busy
                   ? "Validando…"

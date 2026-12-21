@@ -45,7 +45,7 @@ async function redis(args: (string | number)[]) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify(args),
-    cache: "no-store",
+    redirect: "error", cache: "no-store",
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) throw Error("Redis indisponível");

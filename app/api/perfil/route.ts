@@ -203,7 +203,9 @@ async function handle(request?: Request) {
           files[key + "-thumb.webp"] = upload.thumb;
         }
         if (changed) {
-          check(available(s) && p.change?.hash === u.change?.hash);
+          check(available(s) && p.change && p.change.until > Date.now() &&
+            p.change.email === email && p.change.hash === u.change?.hash &&
+            p.change.hash === digest(sid, email, String(form.get("code"))));
           p.email = email;
           delete p.change;
           s.claims = s.claims?.filter((c) => c.user !== id);

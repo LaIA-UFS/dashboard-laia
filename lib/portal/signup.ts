@@ -19,20 +19,6 @@ function eligible(u: User) {
     !u.email
   );
 }
-export async function accountDirectory() {
-  const state = await readState();
-  return Object.values(state.users)
-    .filter(
-      (u) =>
-        eligible(u) &&
-        !state.claims?.some(
-          (claim) =>
-            claim.user === u.id && !claim.reset && claim.expires > Date.now(),
-        ),
-    )
-    .map((u) => u.name)
-    .sort((a, b) => a.localeCompare(b, "pt-BR"));
-}
 export async function limit(client: string) {
   const allowed = await transact((s) => {
     const now = Date.now();
@@ -64,7 +50,7 @@ export async function strong(password: string, name: string) {
     {
       headers: { "Add-Padding": "true" },
       signal: AbortSignal.timeout(6000),
-      cache: "no-store",
+      redirect: "error", cache: "no-store",
     },
   );
   if (!r.ok) throw Error();
@@ -104,7 +90,34 @@ const data = z.object({
   repeat: z.string().max(256).optional(),
   code: z.string().length(64).optional(),
 });
+// Validate public fields before any lookup. Only the email owner learns the outcome.
+export async function publicRequest(input: unknown, defer: (job: () => Promise<void>) => void) {
+  const request = data.parse(input);
+  if (request.action !== "register" && request.action !== "recover")
+    return accountRequest(request);
+  check(request.email && request.email !== ADMIN_EMAIL, "Informe seu e-mail pessoal.");
+  if (request.action === "register") {
+    check(request.name && request.password, "Informe nome completo e senha.");
+    check(request.password === request.repeat, "As senhas não coincidem.");
+    await strong(request.password, request.name);
+  }
+  defer(async () => {
+    try {
+      await processRequest(request, true);
+    } catch (e) {
+      if (!(e instanceof Problem) || e.status >= 500)
+        console.error("Falha no processamento do pedido de conta.");
+    }
+  });
+  return request.action === "register"
+    ? "Se o nome e o e-mail corresponderem a um cadastro disponível, enviaremos o link de confirmação. Confira também o spam."
+    : "Se o endereço estiver cadastrado, enviaremos o link de recuperação.";
+}
+
 export async function accountRequest(input: unknown) {
+  return processRequest(input, false);
+}
+async function processRequest(input: unknown, prechecked: boolean) {
   const { action, email, name, password, repeat, code } = data.parse(input);
   const state = await readState();
   const now = Date.now();
@@ -139,12 +152,13 @@ export async function accountRequest(input: unknown) {
       check(claim && p.status === "ACTIVE" && !p.detached);
       if (reset) {
         check(p.email === c.email && hash);
+        delete p.change;
         p.hash = hash;
         revoke(s, p.id);
         s.claims = s.claims?.filter((x) => x.user !== p.id);
         audit(s, p.id, p.id, "Senha recuperada");
       } else {
-        check(eligible(p));
+        check(eligible(p) && (!p.contact || p.contact === claim.email));
         claim.verified = true;
         claim.expires = Date.now() + 7 * 86400000;
       }
@@ -163,7 +177,7 @@ export async function accountRequest(input: unknown) {
   if (reset && candidates.length !== 1) return generic;
   check(
     candidates.length === 1,
-    "Selecione seu nome na lista. Se já tiver conta, use a recuperação de senha.",
+    "Confira seu nome completo. Se já tiver conta, use a recuperação de senha.",
   );
   const u = candidates[0];
   if (!reset) {
@@ -172,7 +186,8 @@ export async function accountRequest(input: unknown) {
       "Use o e-mail cadastrado na liga. Se necessário, solicite a atualização à Diretoria Executiva.",
     );
     check(password && password === repeat, "As senhas não coincidem.");
-    await strong(password, u.name);
+    if (!prechecked) await strong(password, u.name);
+    else check(acceptable(password, u.name));
   }
   const hash = !reset && password ? await hashPassword(password) : undefined;
   const id = randomUUID();
@@ -187,6 +202,7 @@ export async function accountRequest(input: unknown) {
             (!p.contact || p.contact === email) &&
             !Object.values(s.users).some(
               (x) =>
+                (x.id !== p.id && x.contact === email) ||
                 x.email === email ||
                 (x.change?.email === email && x.change.until > Date.now()),
             ) &&

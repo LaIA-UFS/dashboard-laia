@@ -195,7 +195,7 @@ export async function GET(req: NextRequest) {
     });
     const r = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
       headers: { Authorization: "Bearer " + token.access_token },
-      cache: "no-store",
+      redirect: "error", cache: "no-store",
       signal: AbortSignal.timeout(8000),
     });
     check(r.ok);

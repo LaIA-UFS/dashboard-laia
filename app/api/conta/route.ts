@@ -1,5 +1,6 @@
 import { verifyOrigin, readJson } from "@/lib/portal/request";
-import { accountDirectory, accountRequest, limit } from "@/lib/portal/signup";
+import { after } from "next/server";
+import { publicRequest, limit } from "@/lib/portal/signup";
 import { freshState } from "@/lib/portal/directory";
 import { Problem } from "@/lib/portal/accounts";
 import { ZodError } from "zod";
@@ -10,10 +11,9 @@ export async function POST(r: Request) {
     verifyOrigin(r);
     await limit(r.headers.get("x-forwarded-for")?.split(",")[0] || "local");
     const input = await readJson(r);
+    if (input.action === "directory") return json({ error: "Ação inválida." }, 400);
     await freshState();
-    if (input.action === "directory")
-      return json({ people: await accountDirectory() });
-    return json({ message: await accountRequest(input) });
+    return json({ message: await publicRequest(input, after) });
   } catch (e) {
     return json(
       {

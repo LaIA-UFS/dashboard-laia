@@ -52,7 +52,7 @@ export function consolidate(
 function message(s: State, id: string, text: string, key: string, mail = true) {
   if (s.notices.some((n) => n.user === id && n.key === key)) return;
   notify(s, id, text, { key });
-  if (mail && s.users[id]?.email)
+  if (mail && s.users[id]?.email && !s.users[id].pending && !s.users[id].local)
     (s.jobs ??= []).push({
       id: randomUUID(),
       user: id,

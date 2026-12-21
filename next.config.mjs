@@ -6,11 +6,14 @@ const nextConfig = {
       {
         source: "/:path*",
         headers: [
+          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "X-DNS-Prefetch-Control", value: "off" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           {
             key: "Content-Security-Policy",
             value:
-              "base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'; frame-src 'self' blob:; worker-src 'self' blob:",
+              "base-uri 'none'; form-action 'self'; frame-ancestors 'self'; object-src 'none'; frame-src 'self' blob:; worker-src 'self' blob:",
           },
           {
             key: "Permissions-Policy",

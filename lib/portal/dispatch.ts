@@ -1,4 +1,4 @@
-import { scheduled, reminderMail } from "./calendar.ts";
+import { calendar, scheduled, reminderMail } from "./calendar.ts";
 import { ADMIN_EMAIL } from "../auth/credentials.ts";
 import { sendNotification } from "web-push";
 import { transact, readState } from "./store.ts";
@@ -8,7 +8,7 @@ import { attendancePath, canReceiveNotice, canRecordAttendance, defaults, stats,
 
 async function send(s: State, j: Job) {
   const u = s.users[j.user];
-  if (!u || u.detached || u.status !== "ACTIVE") return "failed";
+  if (!u || u.pending || u.local || u.detached || u.status !== "ACTIVE") return "failed";
   const {warning,term}=s.rules??defaults;
  if(j.attendanceMail){
     if (!u.email || !canReceiveNotice(u, j.attendanceKey)) return "failed";
@@ -18,7 +18,7 @@ async function send(s: State, j: Job) {
       return "failed";
  await deliver(u.email,"[LaIAMAP] Atualização de frequência",j.attendanceMail,"Consultar frequência",attendancePath(u),j.id);
  }else if (j.absenceWarning) {
-    const to = u.email || u.contact;
+    const to = u.email;
     if (!to || stats(s.meetings, u.id, false).absent < warning) return "failed";
     await deliver(
       to,
@@ -37,7 +37,7 @@ async function send(s: State, j: Job) {
     );
   } else if (j.reminder) {
     const mail = reminderMail(s, u, j.reminder),
-      to = u.email || u.contact;
+      to = u.email;
     if (!mail || !to) return "failed";
     await deliver(to, mail.subject, mail.body, mail.button, mail.path, j.id);
   } else if (j.notice) {
@@ -57,6 +57,7 @@ async function send(s: State, j: Job) {
       (n.key &&
         /^.+\/\d{4}-\d\d-\d\d\/\d{4}-\d\d-\d\d$/.test(n.key) &&
         !scheduled(s, u).some((x) => x.key === n.key)) ||
+      (n.event && !calendar(s, u).some((e) => e.id === n.event)) ||
       (n.task && !s.tasks.some((t) => t.id === n.task && visible(u, t))) ||
       n.message
     )
@@ -93,7 +94,6 @@ async function send(s: State, j: Job) {
         : "Sua tarefa foi atualizada no LaIAMAP.",
       "",
       "Título: " + t.title,
-      "Descrição: " + t.description,
       ...(project ? ["Projeto: " + project] : []),
       "Diretoria: " + (t.team || "Executiva"),
       "Responsável pela atribuição: " + s.users[j.actor || t.creator].name,
@@ -163,7 +163,10 @@ async function batch() {
       j.status = r.status;
       if (j.status === "sent") j.sentAt = new Date().toISOString();
       j.next = Date.now() + 60000 * 2 ** (j.tries - 1);
-      if (j.status !== "pending") delete j.endpoint;
+      if (j.status !== "pending") {
+        delete j.endpoint;
+        delete j.attendanceMail;
+      }
     }
     s.jobs = s.jobs?.filter(
       (j) =>

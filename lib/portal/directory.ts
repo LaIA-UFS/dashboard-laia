@@ -6,6 +6,7 @@ import { notionId, buildNotionDatabase } from "../notion/transform";
 
 let updating: Promise<void> | undefined;
 export async function freshState() {
+  if (process.env.VERCEL_ENV === "preview") throw Error("Prévia sem acesso institucional");
   const s = await readState();
   if (Date.now() - (s.synced ?? 0) < 60000) return s;
   const cfg = getNotionConfig();

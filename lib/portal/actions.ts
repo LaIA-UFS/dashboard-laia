@@ -421,9 +421,11 @@ export async function mutate(
             !p.email,
         );
         if (a.approve) {
+          check(!p.contact || p.contact === c.email, "O contato mudou. Solicite um novo cadastro.");
           check(
             !Object.values(s.users).some(
               (x) =>
+                (x.id !== p.id && x.contact === c.email) ||
                 x.email === c.email ||
                 (x.change?.email === c.email && x.change.until > Date.now()),
             ),
