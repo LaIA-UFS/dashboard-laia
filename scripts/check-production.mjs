@@ -31,7 +31,7 @@ if (process.env.VERCEL_ENV === "production") {
         Authorization: "Bearer " + process.env.NOTION_FORM_TOKEN.trim(),
         "Notion-Version": "2025-09-03",
       },
-      signal: AbortSignal.timeout(15000),
+      redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15000),
     },
   );
   if (!profileSchema.ok)
@@ -57,8 +57,5 @@ if (process.env.VERCEL_ENV === "production") {
   const state = await readState();
   if (!state.rev || !state.users.root || Object.keys(state.users).length < 2)
     throw Error("Não foi possível validar os acessos no Redis");
-  console.log(
-    "Notion e Redis disponíveis. Contas individuais:",
-    Object.keys(state.users).length - 1,
-  );
+  console.log("Integrações de produção validadas.");
 }

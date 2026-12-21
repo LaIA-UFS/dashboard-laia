@@ -30,7 +30,7 @@ export async function uploadPhoto(token: string, file: File) {
   };
   const url = "https://api.notion.com/v1/file_uploads";
   const r = await fetch(url, {
-    method: "POST",
+    method: "POST", redirect: "error", cache: "no-store",
     headers: { ...headers, "Content-Type": "application/json" },
     body: JSON.stringify({
       mode: "single_part",
@@ -52,7 +52,7 @@ export async function uploadPhoto(token: string, file: File) {
     "perfil.jpg",
   );
   const sent = await fetch(url + "/" + id + "/send", {
-    method: "POST",
+    method: "POST", redirect: "error", cache: "no-store",
     headers,
     body: data,
     signal: AbortSignal.timeout(15000),

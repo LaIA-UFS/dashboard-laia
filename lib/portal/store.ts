@@ -57,6 +57,7 @@ export async function readValue(
   id: string,
   trial?: string,
 ): Promise<string | null> {
+  if (process.env.VERCEL_ENV === "preview") throw Error("Acesso indisponível na prévia");
   const key = prefix(trial) + id;
   if (getResponseStoreConfig()) return redis(["GET", key]);
   return (

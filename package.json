@@ -6,11 +6,13 @@
     "node": "22.x"
   },
   "scripts": {
-    "security:check": "node --experimental-strip-types --test tests/*.test.mjs && node --env-file-if-exists=.env.local scripts/check-security.mjs && npm audit --audit-level=high",
+    "prepare": "node scripts/install-hooks.mjs",
+    "test:security": "node --experimental-strip-types --test tests/*.test.mjs",
+    "security:check": "node --experimental-strip-types --test tests/*.test.mjs && node --env-file-if-exists=.env.local scripts/check-security.mjs && npm audit --audit-level=moderate",
     "dev": "next dev",
     "access:sync": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/access-sync.mjs",
     "test:portal": "node --experimental-strip-types --test tests/portal.test.mjs",
-    "build": "next build --webpack && node --experimental-strip-types scripts/check-production.mjs",
+    "build": "node scripts/security-gate.mjs && next build --webpack && node scripts/check-security.mjs --assets && node --experimental-strip-types scripts/check-production.mjs",
     "start": "next start",
     "lint": "eslint .",
     "sync:notion": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/sync-notion.mjs",

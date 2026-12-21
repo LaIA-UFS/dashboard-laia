@@ -201,7 +201,7 @@ export async function reconcile(id?: string, live = false) {
         e instanceof Problem
           ? e.message
           : "Não foi possível consolidar as sessões";
-      console.warn("Meet", item.id, error);
+      console.warn("Meet indisponível para consolidação");
       await transact((s) => {
         const m = s.meetings.find((x) => x.id === item.id);
         if (!m || m.lease !== lease) return;

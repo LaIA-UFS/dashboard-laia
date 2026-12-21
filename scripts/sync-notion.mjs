@@ -31,4 +31,4 @@ try {
 const temporary = `${destination}.${process.pid}.tmp`;
 await writeFile(temporary, JSON.stringify(database, null, 2) + "\n", "utf8");
 await rename(temporary, destination);
-console.log(`Notion sincronizado: ${database.membros.length} membros e ${database.projetos.length} projetos.`);
+console.log("Sincronização do Notion concluída.");

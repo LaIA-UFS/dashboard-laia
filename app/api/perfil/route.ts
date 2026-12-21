@@ -72,7 +72,7 @@ async function handle(request?: Request) {
     const cfg = getNotionConfig(),
       config = {
         members: cfg.members,
-        token: process.env.NOTION_FORM_TOKEN?.trim() || cfg.token,
+        token: process.env.NOTION_FORM_TOKEN?.trim() || "",
       };
     const storage = getResponseStoreConfig(),
       store = storage && createResponseStore(storage, cfg.members);
@@ -231,7 +231,7 @@ async function handle(request?: Request) {
     )
       return json({ error: e.message }, e.status);
     if (e instanceof z.ZodError)
-      return json({ error: "Confira os dados. " + e.issues[0].message }, 400);
+      return json({ error: "Confira os campos informados no perfil." }, 400);
     return json(
       {
         error:

@@ -5,19 +5,30 @@ import { join } from "node:path";
 
 const git = (...args) =>
   execFileSync("git", args, { maxBuffer: 128 * 1024 * 1024 }).toString();
+const mode = process.argv[2] || "--all";
+if (!["--staged", "--history", "--assets", "--all"].includes(mode)) throw Error("Modo inválido");
 const indicators = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /\b(?:gh[pousr]_[\w]{32,}|github_pat_[\w]{60,}|ntn_[\w-]{35,}|GOCSPX-[\w-]{20,}|1\/\/[\w-]{40,})\b/,
   /(?:MFA_KEY|SESSION_SECRET|NOTION_(?:FORM_)?TOKEN|UPSTASH_REDIS_REST_TOKEN|KV_REST_API_TOKEN|GOOGLE_(?:REFRESH_TOKEN|CLIENT_SECRET)|VAPID_PRIVATE_KEY|CRON_SECRET)[ \t]*[:=][ \t]*["']?[A-Za-z0-9+_/.-]{22,}/,
   /(?:redis|rediss|postgresql):\/\/[^/\s]+:[^/\s]+@/i,
+  /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[\w-]{35}\b|\b(?:npm_|vercel_)[\w-]{32,}\b/,
+  /\bNEXT_PUBLIC_\w*(?:TOKEN|PASSWORD|PRIVATE_KEY|SECRET|DATABASE_URL|REDIS_URL|API_KEY)\b/i,
+  /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/,
+  /["'](?:client_secret|private_key|refresh_token|access_token|SESSION_SECRET)["']\s*:\s*["'][A-Za-z0-9+_/.$=-]{24,}["']/i,
+  /\b[\w.+-]+@(?:gmail\.com|hotmail\.com|outlook\.com|yahoo\.com(?:\.br)?|academico\.ufs\.br)\b/i,
+  /["'](?:Nome Completo|CPF|Matrícula)["']\s*:\s*["'][^"']+["'][^{}]{0,350}["'](?:Email|E-mail|Telefone|Phone|CPF|Matrícula)["']\s*:\s*["'][^"']+["']/i,
 ];
 import { privatePath } from "./private-path.mjs";
 const badPath =
-  /(?:^|\/)(?:\.env(?!\.example$)(?:\..*)?|\.npmrc|credentials.*\.json|client_secret.*\.json|.*\.(?:pem|key|p12|sqlite3?|sql|dump|bundle|bak))$|^public\/(?:.*\.(?:map|xlsx?|csv|pdf|zip|docx?))$/i;
+  /(?:^|\/)(?:\.env(?!\.example$)(?:\..*)?|\.npmrc|credentials.*\.json|client_secret.*\.json|.*\.(?:pem|key|p12|sqlite3?|sql|dump|bundle|bak|pfx|jks|db|kdbx|log|har|csv|xlsx?|zip|patch|diff))$|^public\/(?:.*\.(?:map|xlsx?|csv|pdf|zip|docx?))$/i;
 let findings = 0,
   historicalFixtures = 0;
 function check(data, scope, path) {
-  if (data.subarray(0, 8192).includes(0)) return;
+  if (data.subarray(0, 8192).includes(0)) {
+    if (data[0] === 255 && data[1] === 254) data = Buffer.from(data.toString("utf16le"));
+    else return;
+  }
   const source = data.toString("utf8");
   for (const [index, pattern] of indicators.entries())
     for (const [match] of source.matchAll(
@@ -39,58 +50,65 @@ function check(data, scope, path) {
       console.error(scope, "assinatura", index + 1);
     }
 }
-const files = git(
-  "ls-files",
-  "-z",
-  "--cached",
-  "--others",
-  "--exclude-standard",
-)
-  .split("\0")
-  .filter(Boolean);
-for (const file of files) {
-  if (privatePath(file) || badPath.test(file)) {
+function inspectPath(path) {
+  if (privatePath(path) || badPath.test(path)) {
     findings++;
-    console.error("Caminho sensível na árvore atual");
+    console.error("Caminho sensível bloqueado");
   }
-  if (existsSync(file)) check(readFileSync(file), "projeto");
 }
-const objects = git("rev-list", "--objects", "--all").trim().split("\n");
-for (const line of objects)
-  if (privatePath(line.slice(41)) || badPath.test(line.slice(41))) {
-    findings++;
-    console.error("Caminho sensível no histórico");
+let files = [], objects = [];
+if (mode !== "--assets") {
+  // Read the index itself, including forced additions and partially staged files.
+  files = git("ls-files", "--stage", "-z").split("\0").filter(Boolean);
+  const byId = new Map();
+  for (const entry of files) {
+    const [type, sha, stage] = entry.slice(0, entry.indexOf("\t")).split(" ");
+    const path = entry.slice(entry.indexOf("\t") + 1);
+    inspectPath(path);
+    if (stage !== "0" || !["100644", "100755"].includes(type)) throw Error("Entrada Git não permitida");
+    byId.set(sha, path);
   }
-const batch = execFileSync("git", ["cat-file", "--batch"], {
-  input: objects.map((r) => r.split(" ")[0]).join("\n") + "\n",
-  maxBuffer: 128 * 1024 * 1024,
-});
-let offset = 0,
-  objectIndex = 0;
-while (offset < batch.length) {
-  const path = objects[objectIndex++].slice(41);
-  const end = batch.indexOf(10, offset);
-  const [, type, length] = batch.toString("ascii", offset, end).split(" ");
-  if (!Number.isSafeInteger(Number(length)))
-    throw Error("Leitura Git incompleta");
-  offset = end + 1;
-  if (type === "blob" || type === "commit")
-    check(batch.subarray(offset, offset + Number(length)), "histórico", path);
-  offset += Number(length) + 1;
+  if (mode !== "--staged") {
+    const list = git("rev-list", "--objects", "--all", "HEAD").trim().split("\n");
+    for (const line of list) {
+      const [sha, ...parts] = line.split(" ");
+      const path = parts.join(" ");
+      inspectPath(path);
+      if (!byId.has(sha)) byId.set(sha, path);
+    }
+  }
+  objects = [...byId.keys()];
+  for (let start = 0; start < objects.length; start += 32) {
+    const ids = objects.slice(start, start + 32);
+    const batch = execFileSync("git", ["cat-file", "--batch"], {
+      input: ids.join("\n") + "\n", maxBuffer: 128 * 1024 * 1024,
+    });
+    let offset = 0;
+    for (const id of ids) {
+      const end = batch.indexOf(10, offset);
+      const [sha, type, length] = batch.toString("ascii", offset, end).split(" ");
+      if (sha !== id || !Number.isSafeInteger(Number(length))) throw Error("Leitura Git incompleta");
+      offset = end + 1;
+      if (type === "blob" || type === "commit" || type === "tag")
+        check(batch.subarray(offset, offset + Number(length)), "Git", byId.get(id));
+      offset += Number(length) + 1;
+    }
+  }
 }
 let assets = 0;
-for (const dir of ["public", ".next/static"]) {
+if (mode === "--assets" || mode === "--all")
+for (const dir of ["public", ".next/static", ".next/server/app"]) {
   if (!existsSync(dir)) throw Error("Execute o build antes da verificação");
   for (const entry of readdirSync(dir, {
     recursive: true,
     withFileTypes: true,
   })) {
+    if (entry.isSymbolicLink()) throw Error("Link simbólico nos artefatos");
     if (!entry.isFile()) continue;
+    if (dir === ".next/server/app" && !/\.(html|rsc|body|segment\.rsc)$/.test(entry.name)) continue;
+    inspectPath(join(entry.parentPath, entry.name));
     assets++;
-    if (privatePath(join(entry.parentPath, entry.name))) {
-      findings++;
-      console.error("Diretório privado entre os arquivos públicos");
-    }
+
     if (entry.name.endsWith(".map")) {
       findings++;
       console.error("Source map público");
@@ -99,7 +117,7 @@ for (const dir of ["public", ".next/static"]) {
     check(data, "arquivo público");
     for (const [name, value] of Object.entries(process.env)) {
       if (
-        /(?:MFA_KEY|SECRET|PASSWORD|TOKEN|PRIVATE_KEY)$/.test(name) &&
+        /(?:MFA_KEY|SECRET|PASSWORD|PASSWORD_HASH|TOKEN|PRIVATE_KEY|API_KEY|DATABASE_URL)$/.test(name) &&
         value?.length >= 16 &&
         data.includes(value)
       ) {

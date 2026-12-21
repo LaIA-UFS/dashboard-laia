@@ -20,4 +20,5 @@ if (config.token) {
   )
     throw Error("Origem incorreta");
 }
-console.log(await syncDirectory(data.membros, data.projetos));
+await syncDirectory(data.membros, data.projetos);
+console.log("Sincronização de acessos concluída.");

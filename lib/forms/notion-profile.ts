@@ -67,7 +67,7 @@ async function request<T>(
       "Content-Type": "application/json",
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    cache: "no-store",
+    redirect: "error", cache: "no-store",
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) {

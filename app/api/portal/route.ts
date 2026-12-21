@@ -114,7 +114,8 @@ export async function POST(request: Request) {
     const files = data
       .getAll("files")
       .filter((f): f is File => typeof f !== "string" && !!f.size);
-    if (input?.action === "sync" && session.user.role === "EXECUTIVE") {
+    if (input?.action === "sync") {
+      if (session.trial || session.user.role !== "EXECUTIVE") throw new Problem();
       const db = await readDatabase();
       return json(await syncDirectory(db.membros, db.projetos, session.sid));
     }

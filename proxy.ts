@@ -1,30 +1,26 @@
+import { apiPolicy, validEnvelope } from "./lib/auth/api-policy";
 import { NextRequest, NextResponse } from "next/server";
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const headers = { "Cache-Control": "private, no-store" };
   if (process.env.VERCEL_ENV === "preview")
-    return new NextResponse("Dados institucionais indisponíveis na prévia.", {
-      status: 403, headers: { "Cache-Control": "private, no-store" },
-    });
-  if (
-    ["/api/meet/collect", "/api/meet","/api/entregas/retry", "/api/conta", "/api/entregas"].includes(
-      request.nextUrl.pathname,
-    )
-  )
-    return NextResponse.next();
-  const response = !request.cookies.get("laia-admin-session")?.value
-    ? request.nextUrl.pathname.startsWith("/api/")
-      ? NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 })
-      : NextResponse.redirect(
-          new URL(
-            "/login?next=" +
-              encodeURIComponent(
-                request.nextUrl.pathname + request.nextUrl.search,
-              ),
-            request.url,
-          ),
-        )
-    : NextResponse.next();
-  response.headers.set("Cache-Control", "private, no-store");
+    return new NextResponse(null, { status: 403, headers });
+  const cookie = request.cookies.get("laia-admin-session")?.value;
+  if (path.startsWith("/api/")) {
+    const policy = apiPolicy(request.method, path);
+    if (policy === "deny") return new NextResponse(null, { status: 404, headers });
+    if (policy === "session" && !(await validEnvelope(cookie)))
+      return NextResponse.json({ error: "Entre novamente." }, { status: 401, headers });
+    if (policy === "cron" && (!process.env.CRON_SECRET ||
+        request.headers.get("authorization") !== "Bearer " + process.env.CRON_SECRET))
+      return new NextResponse(null, { status: 401, headers });
+  } else if (!cookie) {
+    return NextResponse.redirect(new URL("/login?next=" +
+      encodeURIComponent(path + request.nextUrl.search), request.url), { headers });
+  }
+  const response = NextResponse.next();
+  response.headers.set("Cache-Control", headers["Cache-Control"]);
   return response;
 }
 

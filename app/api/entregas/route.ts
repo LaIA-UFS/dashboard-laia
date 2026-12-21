@@ -1,6 +1,7 @@
 import {scheduleMeet, scheduleAgenda} from "@/lib/portal/meet-queue";
 import {syncSheet} from "@/lib/portal/sheet";
 import {reconcile} from "@/lib/portal/meet";
+import { purgeExpired } from "@/lib/portal/retention";
 import {refreshScores} from "@/lib/portal/performance";
 import { scheduled, calendar } from "@/lib/portal/calendar";
 import { getNotionConfig } from "@/lib/notion/config";
@@ -58,6 +59,7 @@ export async function GET(r: Request) {
   await scheduleAgenda();
   await reconcile();
   await transact((s) => {
+    purgeExpired(s);
     refreshScores(s);
     for (const u of Object.values(s.users))
       if (u.status === "ACTIVE") reminders(s, u);
