@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import { attendancePath } from "@/lib/portal/model";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import "./inbox.css";
@@ -110,7 +111,7 @@ export function Notifications({ v, run }: Props) {
                   if (n.read || (await run({ action: "seen", id: n.id })))
                     router.push(
                       n.key?.startsWith("freq/")
-                        ? "/frequencia"
+                        ? attendancePath(v.me)
                         : n.event
                           ? "/calendario?id=" + n.event
                           : n.task

@@ -1,3 +1,4 @@
+import { asPresident } from "./president.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -46,7 +47,8 @@ test("Sessões simultâneas, atrasos, saídas e limites", () => {
   );
   assert.equal(eligible({ status: "SUSPENDED" }, "2026-12-18"), false);
 });
-test("Isolamento, conferência, reprocessamento e justificativa", async () => {
+test("Isolamento, conferência, reprocessamento e justificativa", async (t) => {
+  const president = await asPresident(t);
   const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
   await transact((s) => {
     for (const id of [a, b, c, "root"]) {
@@ -73,7 +75,7 @@ test("Isolamento, conferência, reprocessamento e justificativa", async () => {
     time: "12:00",
     end: "2025-01-01T13:00",
   };
-  await mutate("root", meeting);
+  await mutate(president, meeting);
   const start = Date.parse("2025-01-01T15:00Z"),
     end = start + 3600000,
     now = end + 86400000;
@@ -123,14 +125,15 @@ test("Isolamento, conferência, reprocessamento e justificativa", async () => {
     feedback: "Aceita",
   };
   await assert.rejects(mutate(b, review));
-  await mutate("root", review);
+  await mutate(president, review);
   await transact((s) => applySample(s, s.meetings[0], sample, now + 8000000));
   const result = stats((await readState()).meetings, b, false);
   assert.equal(result.absent, 0);
   assert.equal(result.excused, 1);
 });
 
-test("Conta confirmada é reconhecida sem nome e correção manual prevalece", async () => {
+test("Conta confirmada é reconhecida sem nome e correção manual prevalece", async (t) => {
+  const president = await asPresident(t);
   const person = randomUUID(),
     start = Date.now() - 3600000,
     end = start + 3000000;
@@ -145,7 +148,7 @@ test("Conta confirmada é reconhecida sem nome e correção manual prevalece", a
     s.sessions.root = { user: "root", expires: Date.now() + 60000 };
   });
   const create = () =>
-    mutate("root", {
+    mutate(president, {
       action: "meeting",
       title: "Teste",
       description: "",
@@ -177,7 +180,7 @@ test("Conta confirmada é reconhecida sem nome e correção manual prevalece", a
     assert.equal(m.records[person].status, "Pendente");
     return m.id;
   });
-  await mutate("root", {
+  await mutate(president, {
     action: "match",
     id,
     key: "x",
@@ -199,7 +202,7 @@ test("Conta confirmada é reconhecida sem nome e correção manual prevalece", a
     applySample(s, m, sample, Date.now());
     assert.equal(m.records[person].status, "Falta justificada");
     assert.ok(
-      !JSON.stringify(projectView(s, s.users.root, "frequencia")).includes(
+      !JSON.stringify(projectView(s, s.users[president], "frequencia")).includes(
         "users/123",
       ),
     );

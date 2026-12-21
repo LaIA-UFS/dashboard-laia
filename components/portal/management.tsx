@@ -8,7 +8,7 @@ import {
 } from "./frequency-tools";
 import { SlidersHorizontal, Settings2, CalendarCheck } from "lucide-react";
 import { Individual, Controls, Evidence, Reports } from "./attendance";
-import { defaults } from "@/lib/portal/model";
+import { defaults, canRecordAttendance } from "@/lib/portal/model";
 import { useState } from "react";
 import Link from "next/link";
 import {
@@ -69,19 +69,22 @@ function History({ v, p }: { v: View; p: Person }) {
   const messages = v.messages.filter((m) => Object.hasOwn(m.recipients, p.id));
   return (
     <>
-      <Summary v={v} p={p} />
-      <details>
-        <summary>Reuniões</summary>
-        {v.meetings
-          .filter((m) => m.records[p.id])
-          .map((m) => (
-            <p key={m.id}>
-              {day(m.date)} · {m.title} ·{" "}
-              {attendanceLabel(m.records[p.id].status)} ·{" "}
-              {m.records[p.id].reason} {m.records[p.id].notes}
-            </p>
-          ))}
-      </details>
+      {canRecordAttendance(v.me) && (<>
+        <Summary v={v} p={p} />
+        <details>
+          <summary>Reuniões</summary>
+          {v.meetings
+            .filter((m) => m.records[p.id])
+            .map((m) => (
+              <p key={m.id}>
+                {day(m.date)} · {m.title} ·{" "}
+                {attendanceLabel(m.records[p.id].status)} ·{" "}
+                {m.records[p.id].reason} {m.records[p.id].notes}
+              </p>
+            ))}
+        </details>
+      </>)}
+
       <details>
         <summary>
           Tarefas · {tasks.length - done} pendentes e {done} concluídas

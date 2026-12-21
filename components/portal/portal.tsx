@@ -44,6 +44,10 @@ export function Portal({ section }: { section: keyof typeof screens }) {
           cache: "no-store",
           headers: etag.current ? { "If-None-Match": etag.current } : {},
         });
+        if (r.status === 403 && section === "frequencia") {
+          location.replace("/perfil");
+          return;
+        }
         if (r.status === 304) return;
         if (r.status === 401) {
           location.replace("/login");

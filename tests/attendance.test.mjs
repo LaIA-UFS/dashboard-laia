@@ -26,6 +26,7 @@ await transact((s) => {
         id,
         name: "Pessoa",
         email: id + "@example.invalid",
+        position: id === person ? "Membro" : "Diretor",
         role: id === person ? "MEMBER" : "DIRECTOR",
         teams: [id === other ? "Ensino" : "DHO"],
       };
@@ -51,7 +52,7 @@ const record = (id, status = "Ausente") => ({
   reason: "",
   notes: "",
 });
-test("Executiva e direção de DHO registram faltas manualmente, sem contar justificativas", async (t) => {
+test("Direção de DHO registra faltas manualmente, sem contar justificativas", async (t) => {
   const emails = [];
   t.mock.method(globalThis, "fetch", async (url, opt) => {
     if (String(url) === "https://oauth2.googleapis.com/token")
@@ -77,26 +78,27 @@ test("Executiva e direção de DHO registram faltas manualmente, sem contar just
   assert.equal(projectView(s, current(s, dho), "frequencia").people.length, 3);
   assert.throws(() => projectView(s, current(s, dho), "gestao"), Problem);
   await assert.rejects(mutate(dho, record(future)), Problem);
-  for (const who of [other, person]) {
+  for (const who of ["root", other, person]) {
     assert.throws(() => projectView(s, current(s, who), "frequencia"), Problem);
     await assert.rejects(mutate(who, meeting), Problem);
     await assert.rejects(mutate(who, record(future, "Presente")), Problem);
   }
+  await assert.rejects(mutate("root", { action: "policy", count: true }), Problem);
   const ids = [];
   for (let n = 1; n <= 5; n++) {
-    await mutate("root", { ...meeting, date: "2024-01-0" + n });
+    await mutate(dho, { ...meeting, date: "2024-01-0" + n });
     ids.push((await readState()).meetings[0].id);
   }
-  for (const who of [other, person])
+  for (const who of ["root", other, person])
     await assert.rejects(mutate(who, record(ids[0])), Problem);
-  await mutate("root", record(ids[0]));
+  await mutate(dho, record(ids[0]));
   await mutate(dho, record(ids[1]));
   await mutate(dho, record(ids[2], "Falta justificada"));
   await dispatch();
   assert.equal(emails.length, 0);
   await Promise.all([
     mutate(dho, record(ids[2])),
-    mutate("root", record(ids[2])),
+    mutate(dho, record(ids[2])),
   ]);
   assert.equal(
     (await readState()).jobs.filter((j) => j.absenceWarning).length,
@@ -105,7 +107,7 @@ test("Executiva e direção de DHO registram faltas manualmente, sem contar just
   await mutate(dho, record(ids[2], "Presente"));
   await dispatch();
   assert.equal(emails.length, 0);
-  await mutate("root", record(ids[2]));
+  await mutate(dho, record(ids[2]));
   await Promise.all([dispatch(), dispatch()]);
   assert.equal(emails.length, 1);
   assert.ok(emails[0].includes(person + "@example.invalid"));
@@ -130,7 +132,7 @@ test("Executiva e direção de DHO registram faltas manualmente, sem contar just
 });
 
 test("Alteração manual em Meet dispensa motivo e mantém auditoria", async () => {
-  await mutate("root", {
+  await mutate(dho, {
     ...meeting,
     link: "https://meet.google.com/abc-defg-hij",
     end: "2024-01-01T19:00",

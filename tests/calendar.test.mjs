@@ -1,3 +1,4 @@
+import { asPresident } from "./president.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -115,7 +116,8 @@ test("agenda valida escopo, intervalo, anexos, reagendamento e exclusão", async
   assert.ok(!(await view(other)).events.length);
   assert.throws(() => canOpen(s, s.users[first], randomUUID()));
 });
-test("prazos seguem o card e as reuniões ocultam notas e presença", async () => {
+test("prazos seguem o card e as reuniões ocultam notas e presença", async (t) => {
+  const president = await asPresident(t);
   const task = {
     action: "task",
     title: "Entrega",
@@ -152,7 +154,7 @@ test("prazos seguem o card e as reuniões ocultam notas e presença", async () =
     s.tasks = [];
   });
   assert.ok(!(await view(other)).events.length);
-  await mutate("root", {
+  await mutate(president, {
     action: "meeting",
     title: "Reunião",
     description: "",

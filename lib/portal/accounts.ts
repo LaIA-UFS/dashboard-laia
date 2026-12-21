@@ -24,8 +24,8 @@ function key(purpose: string) {
 function lookup(value: string) {
   return createHmac("sha256", key("index")).update(value).digest("hex");
 }
-export function audit(s: State, actor: string, target: string, text: string) {
-  s.audit.unshift({ actor, target, text, at: new Date().toISOString() });
+export function audit(s: State, actor: string, target: string, text: string, scope?: "attendance") {
+  s.audit.unshift({ actor, target, text, scope, at: new Date().toISOString() });
 }
 export function revoke(s: State, id: string) {
   s.subscriptions = s.subscriptions?.filter((p) => p.user !== id);
@@ -235,7 +235,7 @@ export async function syncDirectory(
           delete old.delivery;
         }
         {
-          const changed = old.role !== role;
+          const changed = old.role !== role || old.position !== position;
           if (changed || old.teams.join() !== teams.join()) {
             revoke(s, id);
             old.role = role;

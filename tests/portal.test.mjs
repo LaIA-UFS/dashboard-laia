@@ -1,3 +1,4 @@
+import { asPresident } from "./president.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID, createHmac } from "node:crypto";
@@ -393,14 +394,15 @@ test("PDF privado, leitura individual, envio coletivo sem duplicação", async (
     !(await view(m.sid, "mensagens")).messages.some((x) => x.id === msg.id),
   );
 });
-test("reuniões, justificativas, pendências e política de cálculo", async () => {
+test("reuniões, justificativas, pendências e política de cálculo", async (t) => {
+  const president = await asPresident(t);
   for (const status of [
     "Pendente",
     "Presente",
     "Ausente",
     "Falta justificada",
   ]) {
-    await mutate(admin, {
+    await mutate(president, {
       action: "meeting",
       title: "Reunião",
       description: "",
@@ -421,9 +423,9 @@ test("reuniões, justificativas, pendências e política de cálculo", async () 
       notes: "",
     };
     await assert.rejects(mutate(d.sid, a), Problem);
-    await mutate(admin, a);
+    await mutate(president, a);
   }
-  const { meetings } = await view(admin, "frequencia");
+  const { meetings } = await view(president, "frequencia");
   assert.equal(stats(meetings, first, true).rate, "33,3%");
   assert.equal(stats(meetings, first, false).rate, "50%");
   assert.equal(stats(meetings, second, true).rate, "Indisponível");
@@ -484,7 +486,8 @@ test("limite de tentativas persiste entre chamadas", async () => {
     (e) => e.status === 429,
   );
 });
-test("reuniões gerais e de diretoria, edição e auditoria", async () => {
+test("reuniões gerais e de diretoria, edição e auditoria", async (t) => {
+  const president = await asPresident(t);
   const a = {
     action: "meeting",
     title: "Equipe",
@@ -496,11 +499,11 @@ test("reuniões gerais e de diretoria, edição e auditoria", async () => {
     notes: "",
     kind: "Diretoria",
   };
-  await mutate(admin, a);
+  await mutate(president, a);
   const meeting = (await readState()).meetings[0];
   assert.deepEqual(Object.keys(meeting.records), [second]);
   for (const status of ["Ausente", "Presente"])
-    await mutate(admin, {
+    await mutate(president, {
       action: "attendance",
       id: meeting.id,
       person: second,
@@ -508,9 +511,9 @@ test("reuniões gerais e de diretoria, edição e auditoria", async () => {
       reason: "",
       notes: "Correção",
     });
-  await mutate(admin, { ...a, kind: "Geral" });
+  await mutate(president, { ...a, kind: "Geral" });
   const s = await readState();
-  assert.equal(Object.keys(s.meetings[0].records).length, 3);
+  assert.equal(Object.keys(s.meetings[0].records).length, 4);
   assert.equal(stats(s.meetings, second, true).rate, "100%");
   assert.ok(
     s.audit.some(

@@ -4,15 +4,19 @@ import { sendNotification } from "web-push";
 import { transact, readState } from "./store.ts";
 import { deliver } from "./mail.ts";
 import { participates, visible } from "./access.ts";
-import { defaults, stats, type State, type Job } from "./model.ts";
+import { attendancePath, canReceiveNotice, canRecordAttendance, defaults, stats, type State, type Job } from "./model.ts";
 
 async function send(s: State, j: Job) {
   const u = s.users[j.user];
   if (!u || u.detached || u.status !== "ACTIVE") return "failed";
   const {warning,term}=s.rules??defaults;
  if(j.attendanceMail){
- if(!u.email)return "failed";
- await deliver(u.email,"[LaIAMAP] Atualização de frequência",j.attendanceMail,"Consultar frequência","/frequencia",j.id);
+    if (!u.email || !canReceiveNotice(u, j.attendanceKey)) return "failed";
+    // Avisos enfileirados antes da inclusão da chave.
+    if (!j.attendanceKey && !canRecordAttendance(u) &&
+        /^(Revisar primeiro termo|Avaliar medidas adicionais) · /.test(j.attendanceMail))
+      return "failed";
+ await deliver(u.email,"[LaIAMAP] Atualização de frequência",j.attendanceMail,"Consultar frequência",attendancePath(u),j.id);
  }else if (j.absenceWarning) {
     const to = u.email || u.contact;
     if (!to || stats(s.meetings, u.id, false).absent < warning) return "failed";
@@ -28,7 +32,7 @@ async function send(s: State, j: Job) {
         "Se houver algum erro no registro ou se precisar apresentar uma justificativa, procure a Diretoria de DHO ou a Diretoria Executiva.",
       ].join("\n"),
       "Acessar o LaIAMAP",
-      "/frequencia",
+      attendancePath(u),
       j.id,
     );
   } else if (j.reminder) {
@@ -49,7 +53,7 @@ async function send(s: State, j: Job) {
     );
     if (
       !sub ||
-      !n ||
+      !n || !canReceiveNotice(u, n.key) ||
       (n.key &&
         /^.+\/\d{4}-\d\d-\d\d\/\d{4}-\d\d-\d\d$/.test(n.key) &&
         !scheduled(s, u).some((x) => x.key === n.key)) ||
@@ -58,7 +62,7 @@ async function send(s: State, j: Job) {
         !s.messages.some((m) => m.id === n.message && participates(u, m)))
     )
       return "failed";
-    const path = n.key?.startsWith("freq/")?"/frequencia":n.event
+    const path = n.key?.startsWith("freq/")?attendancePath(u):n.event
       ? "/calendario?id=" + n.event
       : n.task
         ? "/tarefas?id=" + n.task

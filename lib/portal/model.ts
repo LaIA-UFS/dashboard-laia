@@ -78,11 +78,23 @@ export interface Message {
   recipients: Record<string, string | null>;
 }
 export function canRecordAttendance(user: Person) {
-  return (
-    user.role === "EXECUTIVE" ||
-    (user.role === "DIRECTOR" &&
-      user.teams.some((t) => t === "DHO" || t === "DOH"))
-  );
+  if (user.id === "root" || user.local || user.trial || user.pending ||
+      user.status !== "ACTIVE") return false;
+  if (user.role === "EXECUTIVE")
+    return user.position === "Presidente" && user.teams.includes("Exec");
+  return user.role === "DIRECTOR" && user.position === "Diretor" &&
+    user.teams.some((team) => ["DHO", "DOH", "RH", "Recursos Humanos"].includes(team));
+}
+
+export function attendancePath(user: Person) {
+  return canRecordAttendance(user) ? "/frequencia" : "/perfil?minhaFrequencia=1";
+}
+
+export function canReceiveNotice(user: Person, key?: string) {
+  if (!key?.startsWith("freq/") || canRecordAttendance(user)) return true;
+  const parts = key.split("/");
+  return parts[1] === "limite" ||
+    (parts.length === 4 && parts[1] !== "termo" && parts[2] === user.id);
 }
 export const attendance = [
   "Pendente",
@@ -243,6 +255,7 @@ export type Job = {
   sentAt?: string;
   assigned?: boolean;
   attendanceMail?: string;
+  attendanceKey?: string;
   absenceWarning?: boolean;
 };
 export interface State {
@@ -272,7 +285,7 @@ export interface State {
   notices: Notice[];
   events?: CalendarEvent[];
   meetings: Meeting[];
-  audit: (EventRow & { target: string })[];
+  audit: (EventRow & { target: string; scope?: "attendance" })[];
   countExcused: boolean;
 }
 export interface View {

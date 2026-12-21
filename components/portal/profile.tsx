@@ -1,6 +1,7 @@
 "use client";
 import {GoogleResult} from "./google-result";
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import Image from "next/image";
 import {
   Pencil,
@@ -280,6 +281,7 @@ export function Profile({
           <>
             {me.id !== "root" && (<>
               <section className="box">
+                <Link className="btn" href="/perfil?minhaFrequencia=1">Minha frequência</Link>
                 <GoogleResult/><h2>Google Meet</h2>
                 <p>Vincule a conta usada nas reuniões para reconhecer suas entradas e saídas. Não acessamos áudio, vídeo ou transcrições.</p>
                 {!me.trial&&<form method="post" action={googleEmail?"/api/meet?remove":"/api/meet"}><button className="btn">{googleEmail?"Desvincular "+googleEmail:"Vincular conta Google"}</button></form>}

@@ -4,6 +4,8 @@ import { identity, check } from "./accounts.ts";
 import {
   canManage,
   canRecordAttendance,
+  canReceiveNotice,
+  attendance,
   overdue,
   type State,
   type User,
@@ -126,8 +128,10 @@ export function projectView(s: State, user: User, section: string): View {
       "calendario",
     ].includes(section),
   );
+  const authorized = canRecordAttendance(user);
+  check(section !== "individual" || user.id !== "root");
   const frequency = section === "frequencia";
-  check(frequency ? canRecordAttendance(user) : admin || !manage);
+  check(frequency ? authorized : admin || !manage);
   const tasks = s.tasks.filter((t) => visible(user, t));
   const ids = new Set(tasks.map((t) => t.id));
   const approvals = admin
@@ -163,7 +167,7 @@ export function projectView(s: State, user: User, section: string): View {
         : [];
   const notices = s.notices.filter(
     (n) =>
-      n.user === user.id &&
+      n.user === user.id && canReceiveNotice(user, n.key) &&
       (!n.event || events.some((e) => e.id === n.event)) &&
       (!n.task || ids.has(n.task)) &&
       (!n.message ||
@@ -273,7 +277,7 @@ export function projectView(s: State, user: User, section: string): View {
     sheetResult: frequency ? s.sheetResult : undefined,
     meetConnected: frequency ? !!s.meetToken : undefined,
     meetings:
-      frequency || (admin && manage)
+      frequency || (authorized && admin && manage)
         ? s.meetings.map((m) => ({
             ...m,
             original: undefined,
@@ -365,10 +369,14 @@ export function projectView(s: State, user: User, section: string): View {
         )
       : undefined,
     countExcused:
-      (admin || frequency || section === "individual") && s.countExcused,
+      (authorized || section === "individual") && s.countExcused,
     audit:
       admin && manage
-        ? s.audit.map((row) =>
+        ? s.audit.filter((row) => authorized || (
+            row.scope !== "attendance" && row.actor !== "Meet" &&
+            !/^(Reunião cadastrada|Vínculo de frequência|Incluir justificadas|Meet institucional|cancelMeeting|reschedule|reprocess|match|\{".*minimum")/.test(row.text) &&
+            !attendance.some((status) => row.text.includes(" · " + status + " → "))
+          )).map((row) =>
             row.text.startsWith("Mensagem enviada · ")
               ? { ...row, text: "Mensagem enviada" }
               : row,

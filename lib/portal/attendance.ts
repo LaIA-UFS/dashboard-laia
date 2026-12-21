@@ -57,6 +57,7 @@ function message(s: State, id: string, text: string, key: string, mail = true) {
       id: randomUUID(),
       user: id,
       attendanceMail: text,
+      attendanceKey: key,
       next: Date.now(),
       tries: 0,
       status: "pending",
@@ -91,6 +92,7 @@ export function update(
     actor,
     id,
     m.title + " · " + old.status + " → " + row.status + " · " + reason,
+    "attendance",
   );
   const key = "freq/" + m.id + "/" + id + "/" + row.history.length;
   const label = row.status === "Ausente" ? "Falta injustificada" : row.status;

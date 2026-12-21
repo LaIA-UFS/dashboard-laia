@@ -309,6 +309,9 @@ export async function mutate(
     const u = current(s, sid),
       admin = u.role === "EXECUTIVE",
       now = new Date().toISOString();
+    if (["meeting", "attendance", "review", "rules", "match", "cancelMeeting",
+         "reschedule", "reprocess", "policy"].includes(a.action))
+      check(!trial && canRecordAttendance(u));
     const active = Object.values(s.users).filter(
       (p) =>
         p.id !== "root" && !p.local && !p.detached && p.status === "ACTIVE",
@@ -913,7 +916,7 @@ export async function mutate(
             ]),
           ),
         });
-        audit(s, u.id, id, "Reunião cadastrada · " + a.title);
+        audit(s, u.id, id, "Reunião cadastrada · " + a.title, "attendance");
         break;
       }
       case "rules": {
@@ -931,6 +934,7 @@ export async function mutate(
             JSON.stringify({ minimum, term, warning }) +
             " · " +
             a.reason,
+          "attendance",
         );
         s.rules = { minimum, term, warning };
         break;
@@ -1040,6 +1044,7 @@ export async function mutate(
               u.id,
               a.person,
               "Vínculo de frequência confirmado · " + m.title,
+              "attendance",
             );
           }
           (m.matches ??= {})[a.key] = a.person;
@@ -1066,7 +1071,7 @@ export async function mutate(
           before,
           after: snapshot(),
         });
-        audit(s, u.id, m.id, a.action + " · " + a.reason);
+        audit(s, u.id, m.id, a.action + " · " + a.reason, "attendance");
         break;
       }
       case "justify":
@@ -1186,13 +1191,14 @@ export async function mutate(
         break;
       }
       case "policy":
-        check(admin);
+        check(admin && canRecordAttendance(u));
         s.countExcused = a.count;
         audit(
           s,
           u.id,
           u.id,
           "Incluir justificadas no cálculo · " + (a.count ? "sim" : "não"),
+          "attendance",
         );
         break;
       case "account": {

@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import type { Person } from "@/lib/portal/model";
 import "./sidebar.css";
 import { Install } from "./install";
-import { roles } from "@/lib/portal/model";
+import { roles, canRecordAttendance } from "@/lib/portal/model";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Bell,
@@ -57,7 +57,9 @@ function items(user: Person) {
     ...(user.role === "EXECUTIVE"
       ? [{ href: "/gestao", label: "Gestão de membros", icon: UserCog }]
       : []),
-    { href: "/frequencia", label: "Frequência", icon: CalendarDays },
+    ...(canRecordAttendance(user)
+      ? [{ href: "/frequencia", label: "Frequência", icon: CalendarDays }]
+      : []),
   ].sort((a, b) => Number(b.href === "/") - Number(a.href === "/"));
 }
 

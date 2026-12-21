@@ -1,3 +1,4 @@
+import { canRecordAttendance, type Person } from "@/lib/portal/model";
 import { scheduleMeet } from "@/lib/portal/meet-queue";
 import { auditScopes, syncSheet } from "@/lib/portal/sheet";
 import { after } from "next/server";
@@ -15,6 +16,8 @@ import { z } from "zod";
 import { googleToken, scope, accessToken, collect } from "@/lib/portal/meet";
 import { transact } from "@/lib/portal/store";
 import { freshState } from "@/lib/portal/directory";
+const canConfigureMeet = (user: Person) =>
+  user.role === "EXECUTIVE" && canRecordAttendance(user);
 const cookie = "laia-meet-state";
 const config = () => ({ password: process.env.SESSION_SECRET!, ttl: 600 });
 type Flow = {
@@ -31,7 +34,7 @@ export async function POST(req: NextRequest) {
     check(session && !session.trial);
     const institution = req.nextUrl.searchParams.has("institution");
     if (req.nextUrl.searchParams.has("check")) {
-      check(session.user.role === "EXECUTIVE");
+      check(canConfigureMeet(session.user));
       const input = z
         .object({
           link: z
@@ -76,7 +79,7 @@ export async function POST(req: NextRequest) {
     }
     check(
       institution
-        ? session.user.role === "EXECUTIVE"
+        ? canConfigureMeet(session.user)
         : session.user.id !== "root",
     );
     const dest = origin() + (institution ? "/frequencia" : "/perfil");
@@ -89,7 +92,7 @@ export async function POST(req: NextRequest) {
       await transact((s) => {
         const u = current(s, session.sid);
         if (institution) {
-          check(u.role === "EXECUTIVE");
+          check(canConfigureMeet(u));
           delete s.meetToken;
           delete s.sheetAccess;
           delete s.sheetResult;
@@ -175,7 +178,8 @@ export async function GET(req: NextRequest) {
       state && code && state === req.nextUrl.searchParams.get("state") && sid,
     );
     dest = institution ? "/frequencia" : "/perfil";
-    current(await freshState(), sid);
+    const actor = current(await freshState(), sid);
+    if (institution) check(canConfigureMeet(actor));
     const token = await googleToken({
       code,
       code_verifier: verifier,
@@ -199,7 +203,7 @@ export async function GET(req: NextRequest) {
       const u = current(s, sid);
       if (institution) {
         check(
-          u.role === "EXECUTIVE" &&
+          canConfigureMeet(u) &&
             email.toLowerCase() === "laia@dcomp.ufs.br" &&
             token.refresh_token &&
             token.scope?.split(" ").includes(scope),
