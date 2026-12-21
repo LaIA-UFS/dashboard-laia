@@ -12,7 +12,7 @@
     "dev": "next dev",
     "access:sync": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/access-sync.mjs",
     "test:portal": "node --experimental-strip-types --test tests/portal.test.mjs",
-    "build": "node scripts/security-gate.mjs && next build --webpack && node scripts/check-security.mjs --assets && node --experimental-strip-types scripts/check-production.mjs",
+    "build": "node scripts/check-security.mjs --source && node scripts/security-gate.mjs && next build --webpack && node scripts/check-security.mjs --assets && node --experimental-strip-types scripts/check-production.mjs",
     "start": "next start",
     "lint": "eslint .",
     "sync:notion": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/sync-notion.mjs",

@@ -5,8 +5,13 @@ import { join } from "node:path";
 
 const git = (...args) =>
   execFileSync("git", args, { maxBuffer: 128 * 1024 * 1024 }).toString();
+// No paths, object contents or child-process buffers in public failure logs.
+process.on("uncaughtException", () => {
+  console.error("Verificação interrompida. Confira o ambiente e os objetos Git.");
+  process.exitCode = 1;
+});
 const mode = process.argv[2] || "--all";
-if (!["--staged", "--history", "--assets", "--all"].includes(mode)) throw Error("Modo inválido");
+if (!["--staged", "--message", "--history", "--source", "--assets", "--all"].includes(mode)) throw Error("Modo inválido");
 const indicators = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /\b(?:gh[pousr]_[\w]{32,}|github_pat_[\w]{60,}|ntn_[\w-]{35,}|GOCSPX-[\w-]{20,}|1\/\/[\w-]{40,})\b/,
@@ -22,9 +27,32 @@ const indicators = [
 import { privatePath } from "./private-path.mjs";
 const badPath =
   /(?:^|\/)(?:\.env(?!\.example$)(?:\..*)?|\.npmrc|credentials.*\.json|client_secret.*\.json|.*\.(?:pem|key|p12|sqlite3?|sql|dump|bundle|bak|pfx|jks|db|kdbx|log|har|csv|xlsx?|zip|patch|diff))$|^public\/(?:.*\.(?:map|xlsx?|csv|pdf|zip|docx?))$/i;
+// Fingerprints of immutable commits. Never exempt the address in files or new commits.
+const reviewed = new Set([
+  "7d55ccdca88247708689ed050ff7c5896cf74e1cf0f124514dbe4b81c7b3eace",
+  "548b9bbab992cf7ba32c00cf05f5175f92c5e8b3012ca8bd16dbcfd98aeb1a13",
+  "f30a10f8dd46c7f53ebc00d493338a3a515e6e6bbc72cb1937c23dbb1f42b42d",
+  "75c5be7f8773f3b212c9b8a5cd0c064a3ac72e989ea8e97bc058922ece547d6a",
+  "4dda1b89828df191a9d9850dc4fe5d8645b1cffd81ba3936ff7d1192e8a0cd4b",
+  "11dcff9054456c51a73e0c5c7d6680c1d21b571c657c3cdda4cbd426e7e0478c",
+  "2ac43bfea19da3d604bf20491e92d82d28ec41903c08561d14b93f9a53563cbc",
+  "094442c3fb8232f8e51f323dd71bcf7c7bdc4f2a596b5ec5bff512d59587f88f",
+]);
+let historicalIdentities = 0;
+function checkIdentity(line, sha = "") {
+  const email = /<([^<>]+)>/.exec(line)?.[1];
+  if (email === "noreply@github.com") return;
+  if (email && /^[^@\s]+@(?:users\.noreply\.github\.com|noreply\.github\.com|example\.invalid)$/i.test(email)) return;
+  if (sha && reviewed.has(hash("sha256", sha))) {
+    historicalIdentities++;
+    return;
+  }
+  findings++;
+  console.error("Use o endereço privado noreply do GitHub na autoria.");
+}
 let findings = 0,
   historicalFixtures = 0;
-function check(data, scope, path) {
+function check(data, scope, path, historical = false) {
   if (data.subarray(0, 8192).includes(0)) {
     if (data[0] === 255 && data[1] === 254) data = Buffer.from(data.toString("utf16le"));
     else return;
@@ -36,7 +64,7 @@ function check(data, scope, path) {
     )) {
       // Only the reviewed historical fixtures, never an exemption for current files.
       if (
-        path === "tests/forms.test.mjs" &&
+        historical && path === "tests/forms.test.mjs" &&
         [
           "b90fdc84e3d573f2dd2ff4b5c4da62c97bd93b948a33ff7eacbc3a476640c956",
           "c72790b4cacd114e1860ec1ff4881e6bd326a3ee505faacc5a116899aee8feba",
@@ -56,8 +84,33 @@ function inspectPath(path) {
     console.error("Caminho sensível bloqueado");
   }
 }
-let files = [], objects = [];
-if (mode !== "--assets") {
+let files = [], objects = [], sourceFiles = 0;
+if (mode === "--message") check(readFileSync(process.argv[3]), "Mensagem");
+if (mode === "--staged") {
+  for (const key of ["GIT_AUTHOR_IDENT","GIT_COMMITTER_IDENT"])
+    checkIdentity(git("var", key));
+}
+if (mode === "--source") {
+  for (const dir of ["app", "components", "lib", "scripts", "tests", "hooks", "public"]) {
+    if (!existsSync(dir)) continue;
+    for (const entry of readdirSync(dir, {recursive:true, withFileTypes:true})) {
+      if (entry.isSymbolicLink()) throw Error();
+      if (!entry.isFile()) continue;
+      const path = join(entry.parentPath,entry.name);
+      inspectPath(path);
+      sourceFiles++;
+      check(readFileSync(path), "Código");
+    }
+  }
+  for (const entry of readdirSync(".", {withFileTypes:true})) {
+    if (entry.isFile() && /\.(?:[cm]?[jt]sx?|json)$/.test(entry.name)) {
+      inspectPath(entry.name);
+      sourceFiles++;
+      check(readFileSync(entry.name), "Configuração");
+    }
+  }
+}
+if (["--staged", "--history", "--all"].includes(mode)) {
   // Read the index itself, including forced additions and partially staged files.
   files = git("ls-files", "--stage", "-z").split("\0").filter(Boolean);
   const byId = new Map();
@@ -68,6 +121,7 @@ if (mode !== "--assets") {
     if (stage !== "0" || !["100644", "100755"].includes(type)) throw Error("Entrada Git não permitida");
     byId.set(sha, path);
   }
+  const current = new Set(byId.keys());
   if (mode !== "--staged") {
     const list = git("rev-list", "--objects", "--all", "HEAD").trim().split("\n");
     for (const line of list) {
@@ -89,8 +143,17 @@ if (mode !== "--assets") {
       const [sha, type, length] = batch.toString("ascii", offset, end).split(" ");
       if (sha !== id || !Number.isSafeInteger(Number(length))) throw Error("Leitura Git incompleta");
       offset = end + 1;
-      if (type === "blob" || type === "commit" || type === "tag")
-        check(batch.subarray(offset, offset + Number(length)), "Git", byId.get(id));
+      const raw = batch.subarray(offset, offset + Number(length));
+      if (type === "commit" || type === "tag") {
+        const text = raw.toString("utf8");
+        const split = text.indexOf("\n\n");
+        if (split < 0) throw Error();
+        const headers = text.slice(0,split).replace(/^(author|committer|tagger) .*$/gm, line => {
+          checkIdentity(line, id);
+          return line.replace(/<[^<>]+>/, "<>");
+        });
+        check(Buffer.from(headers + text.slice(split)), "Git");
+      } else if (type === "blob") check(raw, "Git", byId.get(id), !current.has(id));
       offset += Number(length) + 1;
     }
   }
@@ -127,9 +190,11 @@ for (const dir of ["public", ".next/static", ".next/server/app"]) {
     }
   }
 }
+if (historicalIdentities) console.warn("Metadados pessoais antigos preservados. A remoção segue pendente.");
 console.log({
+  historicalIdentities,
   historicalFixtures,
-  files: files.length,
+  files: files.length, sourceFiles,
   objects: objects.length,
   assets,
   findings,

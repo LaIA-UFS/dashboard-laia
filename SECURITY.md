@@ -4,6 +4,8 @@ Relate um incidente pelo canal privado da Presidência. Informe a data, a área 
 
 ## Antes de contribuir
 
+Configure o endereço privado de autoria fornecido pelo GitHub em Settings → Emails. O controle de identidade rejeita novos endereços pessoais e contabiliza separadamente os metadados legados já revisados. A exceção é restrita à autoria dos objetos antigos e não aceita o mesmo endereço em novos commits.
+
 Use Node 22 atualizado e `npm ci`. A instalação configura os hooks deste repositório em clones sem hooks personalizados. Em ambientes com hooks próprios, integre `node scripts/check-security.mjs --staged` antes de cada commit e `node scripts/check-security.mjs --history` antes de cada push. Execute `npm run build` e `npm run security:check` antes de solicitar revisão. Os testes usam dados fictícios.
 
 O verificador lê o índice Git, procura caminhos privados e padrões de credenciais e dados pessoais, e examina arquivos públicos e páginas geradas. Pode haver falsos positivos e informações que os padrões não reconhecem. Inspecione manualmente cada alteração, especialmente binários e anexos. Não inclua bases reais, fotos de integrantes, gravações, transcrições, relatórios internos ou arquivos de configuração preenchidos. Hooks locais podem ser ignorados e não se aplicam a envios pela web ou pela API.
