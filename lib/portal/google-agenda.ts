@@ -23,7 +23,7 @@ export function eventLink(e: Event) {
   const native = meetLink(e.hangoutLink || "") ||
     meetLink(e.conferenceData?.entryPoints?.find(p => p.entryPointType === "video")?.uri || "");
   const urls = (e.location + " " + e.description).match(/https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}\b/gi) || [];
-  return { native, link: native || (new Set(urls).size === 1 ? meetLink(urls[0]) : "") };
+  return { native, link: native || (new Set(urls).size === 1 ? meetLink(urls[0] || "") : "") };
 }
 export function importAgenda(s: State, events: Event[], now: number, min: number, max: number) {
   const accounts = new Map<string, Set<User>>();

@@ -1,3 +1,4 @@
+import { LocalMinutes } from "./local-minutes";
 import { AttendanceCharts } from "./attendance-charts";
 import { Overview, RecordTitle } from "./frequency-tools";
 import { GoogleResult } from "./google-result";
@@ -379,6 +380,9 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
                 <p>
                   {m.time} – {m.end?.replace("T", " ")} · {m.kind} {m.team}
                 </p>
+                {!m.cancelled && !m.minutesSent && !v.me.trial &&
+                  (m.sample || (m.end && Date.parse(m.end + ":00-03:00") <= Date.now())) &&
+                  <LocalMinutes key={m.id} id={m.id} viewer={v.me.id} />}
                 {m.googleEvent && !m.cancelled && (
                   <section>
                     <strong>Google Agenda</strong>
