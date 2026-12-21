@@ -255,6 +255,47 @@ test("atribuição restrita, histórico, prazo, revisão, conclusão e remoção
   assert.equal((await view(d.sid)).tasks.length, 0);
   await assert.rejects(mutate(d.sid, { ...a, id }), Problem);
 });
+test("Somente o autor com papel de gestão exclui a tarefa de todos, inclusive antes da entrega", async () => {
+  const task = {
+    action: "task",
+    title: "Remover",
+    description: "Atividade",
+    team: "Ensino",
+    project: "",
+    people: [first, second],
+    priority: "Alta",
+    due: "2031-01-02",
+    links: [],
+  };
+  for (const sid of [admin, d.sid]) {
+    await mutate(sid, task);
+    const id = (await view(sid)).tasks[0].id;
+    const remove = { action: "deleteTask", id };
+    await assert.rejects(mutate(m.sid, remove), Problem);
+    await assert.rejects(
+      mutate(sid === admin ? d.sid : admin, remove),
+      Problem,
+    );
+    await mutate(sid, remove);
+    const s = await readState();
+    for (const user of [
+      s.users.root,
+      s.users[first],
+      s.users[second],
+      s.users[director],
+    ]) {
+      assert.ok(
+        !projectView(s, user, "tarefas").tasks.some((t) => t.id === id),
+      );
+      assert.ok(
+        !projectView(s, user, "calendario").events.some((e) => e.id === id),
+      );
+    }
+    assert.ok(!s.notices.some((n) => n.task === id));
+    assert.ok(!s.jobs.some((j) => j.task === id));
+    assert.ok(s.audit.some((a) => a.target === id));
+  }
+});
 test("PDF privado, leitura individual, envio coletivo sem duplicação", async () => {
   const doc = await PDFDocument.create();
   doc.addPage();
@@ -276,6 +317,7 @@ test("PDF privado, leitura individual, envio coletivo sem duplicação", async (
     ]),
     Problem,
   );
+  await assert.rejects(mutate(m.sid, a), Problem);
   const request = randomUUID();
   await Promise.all([
     mutate(admin, { ...a, request }, [pdf]),
@@ -329,6 +371,18 @@ test("PDF privado, leitura individual, envio coletivo sem duplicação", async (
       (n) => n.message === msg.id,
     ).length,
     1,
+  );
+  const messages = (await view(m.sid, "mensagens")).messages;
+  await assert.rejects(
+    mutate(d.sid, { action: "readMessages", ids: messages.map((m) => m.id) }),
+    Problem,
+  );
+  await mutate(m.sid, {
+    action: "readMessages",
+    ids: messages.map((m) => m.id),
+  });
+  assert.ok(
+    (await view(m.sid, "mensagens")).messages.every((m) => m.recipients[first]),
   );
   const remove = { action: "deleteMessage", id: msg.id };
   await assert.rejects(mutate(m.sid, remove), Problem);

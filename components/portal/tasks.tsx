@@ -1,8 +1,9 @@
 import { useDeferredValue, useRef, useMemo, useState, useEffect } from "react";
-import { CalendarDays, Paperclip, Plus } from "lucide-react";
+import { CalendarDays, Paperclip, Plus, Trash2 } from "lucide-react";
 import {
   criteria,
   canManage,
+  canDeleteTask,
   priorities,
   stages,
   overdue,
@@ -408,6 +409,26 @@ export function Tasks({ v, run, target }: Props) {
             <span>
               {status(task)} · {task.priority}
             </span>
+            {canDeleteTask(v.me, task) && (
+              <button
+                type="button"
+                className="btn text-red-300!"
+                onClick={async () => {
+                  if (
+                    confirm(
+                      "Excluir “" +
+                        task.title +
+                        "” para todos os responsáveis? A tarefa sairá do quadro e do calendário. O histórico de entregas concluídas será preservado.",
+                    ) &&
+                    (await run({ action: "deleteTask", id: task.id }))
+                  )
+                    close();
+                }}
+              >
+                <Trash2 size={16} />
+                Excluir tarefa
+              </button>
+            )}
             {!task.cancelled && canManage(v.me, task) && (
               <button className="btn" onClick={() => start(task)}>
                 Editar
@@ -590,7 +611,7 @@ export function Tasks({ v, run, target }: Props) {
                       close();
                   }}
                 >
-                  Excluir tarefa de {v.names[person]}
+                  Remover da lista de {v.names[person]}
                 </button>
               ))}
             </div>

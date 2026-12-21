@@ -225,3 +225,35 @@ test("Fila começa durante o horário agendado e respeita cancelamento, próxima
   assert.equal(nextCheck(m, start + 3 * 86400000), undefined);
   assert.equal(nextCheck(m, start - 7 * 86400000), undefined);
 });
+
+test("Gráfico deduplica conexões simultâneas, respeita o filtro e oculta contas sem vínculo", async () => {
+  const { participation } = await import("../lib/portal/participation.ts");
+  const meeting = {
+    matches: { a: "1", b: "1", c: "2" },
+    sample: {
+      start: 0,
+      end: 10,
+      participants: [
+        {
+          key: "a",
+          intervals: [
+            [-2, 4],
+            [6, 10],
+          ],
+        },
+        { key: "b", intervals: [[2, 5]] },
+        { key: "c", intervals: [[4, 8]] },
+        { key: "d", intervals: [[1, 11]] },
+      ],
+    },
+  };
+  assert.deepEqual(
+    participation(meeting, new Set(["1", "2"])).map((x) => x.online),
+    [1, 1, 2, 1, 2, 1, 0],
+  );
+  assert.deepEqual(
+    participation(meeting, new Set(["1"])).map((x) => [x.time, x.online]),
+    // Uma única pessoa continua conectada ao fechar o primeiro dispositivo em t=4.
+    [[0, 1], [2, 1], [4, 1], [5, 0], [6, 1], [10, 0]],
+  );
+});

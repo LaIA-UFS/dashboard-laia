@@ -332,6 +332,9 @@ export function stats(meetings: Meeting[], id: string, countExcused: boolean) {
       : "Indisponível",
   };
 }
+export function canDeleteTask(user: Person,t: Task) {
+  return !t.archived && t.creator === user.id && canManage(user,t);
+}
 export function canManage(user: Person, t: Task) {
   return (
     user.role === "EXECUTIVE" ||

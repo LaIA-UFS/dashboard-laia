@@ -286,3 +286,76 @@ details[open] > .freq-title svg {
     font-size: 12px;
   }
 }
+
+.report,
+.report-grid,
+.report-teams {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.report-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 370px), 1fr));
+}
+.report-grid .box {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-between;
+}
+.report-breakdown {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 22px;
+}
+.report-ring {
+  position: relative;
+  width: fit-content;
+  justify-self: center;
+}
+.report-ring div {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+.report-ring strong {
+  font-size: 1.7rem;
+  letter-spacing: -0.05em;
+}
+.report-key {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 0;
+  font-size: 13px;
+}
+.report-key i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.report-key b {
+  margin-left: auto;
+}
+.report-teams {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+.portal .report-teams button.box {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+}
+.report-teams button[aria-pressed="true"] {
+  background: #262144;
+  border-color: #9484fa;
+}
+.report-teams b {
+  font-size: 1.2rem;
+}
+@media (max-width: 460px) {
+  .report-breakdown {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}

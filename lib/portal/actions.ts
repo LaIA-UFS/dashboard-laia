@@ -14,6 +14,7 @@ import {
   canRecordAttendance,
   priorities,
   canManage,
+  canDeleteTask,
   type User,
   type State,
   type Task,
@@ -39,6 +40,7 @@ const instant = z
   .regex(/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/)
   .refine((s) => date.safeParse(s.slice(0, 10)).success);
 const schema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("deleteTask"), id }),
   z.object({ action: z.literal("removeCompleted"), id, person: id }),
   z.object({ action: z.literal("deleteEvent"), id }),
   z.object({
@@ -128,6 +130,7 @@ const schema = z.discriminatedUnion("action", [
     teams,
   }),
   z.object({ action: z.literal("read"), id }),
+  z.object({ action: z.literal("readMessages"), ids: ids }),
   z.object({ action: z.literal("seen"), id: id.optional() }),
   z.object({
     action: z.literal("meeting"),
@@ -163,7 +166,7 @@ const schema = z.discriminatedUnion("action", [
     id,
     person: id,
     status: z.enum(attendance),
-    reason: text,
+    reason: text.default(""),
     notes: text,
   }),
   z.object({
@@ -501,6 +504,31 @@ export async function mutate(
         audit(s, u.id, m.id, "Mensagem excluída pelo autor");
         break;
       }
+      case "deleteTask": {
+        const t = s.tasks.find((task) => task.id === a.id);
+        check(
+          t && canDeleteTask(u, t),
+          "Somente o autor com acesso de gestão pode excluir esta tarefa.",
+        );
+        preserve(s, t, u.id, now);
+        if (!t.finished && !t.cancelled) t.cancelled = now;
+        t.archived = now;
+        const removed = new Set(
+          s.notices.filter((n) => n.task === t.id).map((n) => n.id),
+        );
+        s.notices = s.notices.filter((n) => n.task !== t.id);
+        s.jobs = s.jobs?.filter(
+          (j) => j.task !== t.id && !(j.notice && removed.has(j.notice)),
+        );
+        t.history.push({
+          actor: u.id,
+          at: now,
+          text: "Tarefa excluída pelo autor",
+        });
+        audit(s, u.id, t.id, "Tarefa excluída pelo autor · " + t.title);
+        refreshScores(s);
+        break;
+      }
       case "removeCompleted": {
         const t = s.tasks.find((x) => x.id === a.id);
         check(
@@ -774,6 +802,19 @@ export async function mutate(
         for (const n of s.notices)
           if (n.user === u.id && (!a.id || n.id === a.id)) n.read = true;
         break;
+      case "readMessages": {
+        const wanted = new Set(a.ids);
+        const messages = s.messages.filter((m) => wanted.has(m.id));
+        check(
+          messages.length === wanted.size &&
+            messages.every((m) => Object.hasOwn(m.recipients, u.id)),
+        );
+        for (const m of messages) m.recipients[u.id] ??= now;
+        for (const n of s.notices)
+          if (n.user === u.id && n.message && wanted.has(n.message))
+            n.read = true;
+        break;
+      }
       case "read": {
         const m = s.messages.find((m) => m.id === a.id);
         check(m && Object.hasOwn(m.recipients, u.id));
@@ -1111,7 +1152,6 @@ export async function mutate(
                 (!m.optional &&
                   r.status !== "Não convocado" &&
                   endOf(m) <= Date.now() &&
-                  (!m.link || !!a.reason) &&
                   eligible(s.users[k], m.date)),
               "Ausência não elegível ou coleta pendente.",
             );
@@ -1121,7 +1161,6 @@ export async function mutate(
                 s.users[k].since.split("/").reverse().join("-") <= m.date,
               "Data anterior ao ingresso.",
             );
-            check(a.reason || a.notes || !m.end, "Informe o motivo.");
             if (
               r.status === a.status &&
               r.reason === a.reason &&

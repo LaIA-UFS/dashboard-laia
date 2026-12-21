@@ -1,3 +1,4 @@
+import { AttendanceCharts } from "./attendance-charts";
 import { Overview, RecordTitle } from "./frequency-tools";
 import { GoogleResult } from "./google-result";
 import { useState } from "react";
@@ -513,17 +514,7 @@ export function Reports({
       m.monitor !== false &&
       r.status !== "Não convocado",
   );
-  const groups = new Map<string, Entry[]>();
-  for (const item of rows)
-    for (const key of [
-      "Geral",
-      item.m.date.slice(0, 7),
-      ...(item.r.teams ?? item.p.teams),
-    ]) {
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key)!.push(item);
-    }
-  function download() {
+  function download(selection: Entry[]) {
     const cells = [
       [
         "Data",
@@ -536,7 +527,7 @@ export function Reports({
         "Permanência",
         "Percentual",
       ],
-      ...rows.map(({ p, m, r }) => [
+      ...selection.map(({ p, m, r }) => [
         m.date,
         m.title,
         p.name,
@@ -570,37 +561,10 @@ export function Reports({
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   return (
-    <details open className="box">
-      <summary>
-        Indicadores e evolução mensal · {rows.length} convocações obrigatórias
-      </summary>
-      {[...groups].map(([name, items]) => {
-        const count = (status: string) =>
-          items.filter((i) => i.r.status === status).length;
-        const n = count("Presente"),
-          a = count("Ausente"),
-          total = n + a + (countExcused ? count("Falta justificada") : 0);
-        return (
-          <p key={name}>
-            {total > 0 && (
-              <progress
-                aria-label={"Presença em " + name}
-                className="block w-full accent-violet-400"
-                value={n}
-                max={total}
-              />
-            )}
-            <strong>{name}</strong> ·{" "}
-            {total ? Math.round((100 * n) / total) + "%" : "—"} · {n} presenças
-            · {a} injustificadas · {count("Falta justificada")} justificadas ·{" "}
-            {count("Pendente")} pendentes · {count("Justificativa em análise")}{" "}
-            em análise · {count("Presença parcial")} parciais
-          </p>
-        );
-      })}
-      <button className="btn" onClick={download}>
-        Exportar seleção em CSV
-      </button>
-    </details>
+    <AttendanceCharts
+      rows={rows}
+      countExcused={countExcused}
+      download={download}
+    />
   );
 }

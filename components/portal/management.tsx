@@ -623,12 +623,6 @@ export function Frequency({ v, run }: Props) {
                         value={r.status}
                       />
                       <Field
-                        name="reason"
-                        type="area"
-                        label="Motivo da alteração"
-                        required
-                      />
-                      <Field
                         name="notes"
                         type="area"
                         label="Observações"

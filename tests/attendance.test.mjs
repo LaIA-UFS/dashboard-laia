@@ -128,3 +128,19 @@ test("Executiva e direção de DHO registram faltas manualmente, sem contar just
     "sent",
   );
 });
+
+test("Alteração manual em Meet dispensa motivo e mantém auditoria", async () => {
+  await mutate("root", {
+    ...meeting,
+    link: "https://meet.google.com/abc-defg-hij",
+    end: "2024-01-01T19:00",
+  });
+  const id = (await readState()).meetings[0].id;
+  for (const status of ["Presente", "Ausente"]) {
+    await mutate(dho, { action: "attendance", id, status, person, notes: "" });
+  }
+  const row = (await readState()).meetings[0].records[person];
+  assert.equal(row.status, "Ausente");
+  assert.equal(row.history.length, 2);
+  assert.ok(row.history[1].actor);
+});

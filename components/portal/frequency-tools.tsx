@@ -6,7 +6,7 @@ import {
   UserRoundMinus,
 } from "lucide-react";
 import type { Meeting, RecordRow } from "@/lib/portal/model";
-import { Form, Field, Modal, day, type Props } from "./common";
+import { Form, Modal, day, type Props } from "./common";
 import "./frequency.css";
 export const norm = (x: string) =>
   x
@@ -199,7 +199,7 @@ export function Absence({
                       <Form
                         key={picked.id}
                         button="Confirmar falta injustificada"
-                        submit={async (f) => {
+                        submit={async () => {
                           if (
                             await run({
                               action: "attendance",
@@ -207,7 +207,6 @@ export function Absence({
                               person: picked.id,
                               status: "Ausente",
                               notes: m.records[picked.id].notes,
-                              reason: f.get("reason"),
                             })
                           )
                             close();
@@ -216,12 +215,6 @@ export function Absence({
                         <strong>
                           {picked.name} · {m.title}
                         </strong>
-                        <Field
-                          name="reason"
-                          label="Motivo do registro"
-                          required
-                          value="Ausência verificada na chamada"
-                        />
                         <small>
                           O integrante será avisado e poderá enviar uma
                           justificativa.
