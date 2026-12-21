@@ -283,7 +283,9 @@ export function Frequency({ v, run }: Props) {
     );
   const { warning, term } = v.rules ?? defaults;
   const [kind, choose] = useState("Seleção");
-  const [tab, switchTab] = useState(0),
+  const [tab, switchTab] = useState(() =>
+    typeof window !== "undefined" && (location.search.includes("agenda=1") ||
+      new URLSearchParams(location.search).has("google")) ? 2 : 0),
     [quick, add] = useState(false),
     [filters, toggle] = useState(false),
     [query, search] = useState(""),

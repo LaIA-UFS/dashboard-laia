@@ -258,7 +258,10 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
         <p role="status">{v.googleAgenda?.error ||
           (v.googleAgenda?.last ? "Última leitura em " + when(v.googleAgenda.last) :
             v.googleAgenda ? "Primeira leitura pendente" : "Aguardando autorização da presidência")}</p>
-        <small>Nas salas criadas na agenda da LaIA, o sistema solicita a transcrição automática do Meet. A disponibilidade depende da licença e da entrada do organizador ou coorganizador. A minuta em PDF é enviada somente a laia@dcomp.ufs.br.</small>
+        <small>Nas salas criadas na agenda da LaIA, o sistema solicita a transcrição automática do Meet. O organizador ou coorganizador precisa entrar pelo navegador com uma licença compatível. O Meet avisa os participantes. A minuta em PDF é enviada somente a laia@dcomp.ufs.br.</small>
+        {v.googleAgenda?.error && v.me.role === "EXECUTIVE" && (
+          <a className="btn" href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com?project=laiamap" target="_blank" rel="noopener noreferrer">Verificar Google Calendar API</a>
+        )}
         {v.me.role === "EXECUTIVE" && v.meetConnected && !v.me.trial && (
           <div className="flex flex-wrap gap-2">
             <form method="post" action="/api/meet?institution">
@@ -277,7 +280,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
             }
           >
             <button className="btn">
-              {v.meetConnected ? "Desconectar" : "Conectar conta institucional"}
+              {v.meetConnected ? "Desconectar" : "Autorizar Agenda e atas"}
             </button>
           </form>
         )}
