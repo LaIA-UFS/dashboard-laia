@@ -44,6 +44,7 @@ export const criteria = [
   "Verificações previstas foram aprovadas",
 ];
 export interface Task {
+  archived?: string;
   evaluated?: boolean;
   id: string;
   creator: string;
@@ -129,11 +130,14 @@ export type Sample = {
   participants: {
     key: string;
     label: string;
+    signedIn?: boolean;
     user?: string;
     intervals: [number, number][];
   }[];
 };
 export interface Meeting {
+  eventId?: string;
+  resolved?: Record<string,string>;
   end?: string;
   link?: string;
   project?: string;
@@ -242,6 +246,7 @@ export type Job = {
   absenceWarning?: boolean;
 };
 export interface State {
+  meetLinks?: Record<string,string>;
   meetToken?: string;
   sheetLease?: number;
   sheetPending?: boolean;

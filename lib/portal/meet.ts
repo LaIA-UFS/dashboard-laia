@@ -150,15 +150,16 @@ export async function accessToken(secret?: string) {
     await googleToken({ refresh_token: refresh, grant_type: "refresh_token" })
   ).access_token;
 }
-export async function reconcile(id?: string) {
+export async function reconcile(id?: string, live = false) {
   const now = Date.now();
   const due = (m: Meeting) =>
     m.monitor &&
     m.link &&
     !m.cancelled &&
-    endOf(m) <= now &&
+    (live ? startOf(m) : endOf(m)) <= now &&
     (!m.lease || m.lease < now) &&
-    (id ? m.id === id : !m.next || m.next <= now) &&
+    (!id || m.id === id) &&
+    ((id && !live) || !m.next || m.next <= now) &&
     now - endOf(m) < 30 * DAY;
   const signal = AbortSignal.timeout(50000);
   const meetings = (await readState()).meetings
@@ -209,15 +210,29 @@ export async function reconcile(id?: string) {
         m.sync = error;
         m.attempts = (m.attempts || 0) + 1;
         m.next =
-          Date.now() + Math.min(DAY, 60000 * 2 ** Math.min(m.attempts, 10));
+          Date.now() +
+          ((now < endOf(m) + 900000 || error === "Aguardando encerramento") &&
+          [
+            "Aguardando conferência",
+            "Aguardando encerramento",
+            "Aguardando sessões",
+            "Não foi possível consolidar as sessões",
+          ].includes(error)
+            ? 60000
+            : Math.min(
+                now < endOf(m) + 3600000 ? 300000 : DAY,
+                60000 * 2 ** Math.min(m.attempts, 10),
+              ));
       });
     }
   }
+  if (id) return;
   await transact((s, blobs) => {
     for (const m of s.meetings) {
       if (now - endOf(m) > 30 * DAY && m.link) {
         delete m.original;
         delete m.matches;
+        delete m.resolved;
         if (m.sample) m.sample.participants = [];
         if (m.sync !== "Processada") m.sync = "Prazo de coleta encerrado";
       }

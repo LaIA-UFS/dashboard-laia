@@ -31,7 +31,13 @@ const members = [director, first, second, other].map((id, i) => ({
   Status: i ? "Membro Efetivo" : "Diretor",
   "Áreas de atuação": [i === 3 ? "Pesquisa" : "Ensino"],
 }));
-const projects = [{ notionId: project, "Nome do Projeto": "Projeto" }];
+const projects = [
+  {
+    notionId: project,
+    "Nome do Projeto": "Projeto",
+    participants: [first, second],
+  },
+];
 const admin = (await authenticate(ADMIN_EMAIL, pw, "local")).sid;
 const account = (id, op) =>
   mutate(admin, { action: "account", op, id, reason: "teste" });
@@ -198,6 +204,11 @@ test("atribuição restrita, histórico, prazo, revisão, conclusão e remoção
   };
   await assert.rejects(mutate(d.sid, { ...a, people: [other] }), Problem);
   await assert.rejects(mutate(m.sid, a), Problem);
+  assert.deepEqual((await view(d.sid)).projects[0].participants, [
+    first,
+    second,
+  ]);
+  await assert.rejects(mutate(admin, { ...a, people: [other] }), Problem);
   await mutate(d.sid, a);
   const queued = (await readState()).jobs.filter((j) => j.task);
   assert.deepEqual(
@@ -218,6 +229,8 @@ test("atribuição restrita, histórico, prazo, revisão, conclusão e remoção
   assert.equal((await view(m.sid, "notificacoes")).unread, 0);
   const move = (sid, op) =>
     mutate(sid, { action: "advance", id, op, note: "Atualização" });
+  const remove = { action: "removeCompleted", id, person: first };
+  await assert.rejects(mutate(d.sid, remove), Problem);
   await move(m.sid, "start");
   await move(m.sid, "review");
   await assert.rejects(move(m.sid, "approve"), Problem);
@@ -226,6 +239,11 @@ test("atribuição restrita, histórico, prazo, revisão, conclusão e remoção
   await move(admin, "approve");
   assert.equal((await view(m.sid)).tasks[0].history.length, 6);
   assert.equal((await view(m.sid)).tasks[0].stage, "Concluída");
+  await assert.rejects(mutate(m.sid, remove), Problem);
+  await mutate(d.sid, remove);
+  assert.deepEqual((await view(d.sid)).tasks[0].people, [second]);
+  assert.deepEqual((await readState()).tasks[0].completedBy, [first, second]);
+  assert.equal((await view(m.sid)).tasks.length, 0);
   await mutate(admin, {
     ...a,
     id,

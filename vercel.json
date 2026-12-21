@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "app/api/meet/collect/route.ts": {
+      "experimentalTriggers": [{"type":"queue/v2beta","topic":"meet-attendance","retryAfterSeconds":30}]
+    }
+  },
   "crons": [
     { "path": "/api/entregas", "schedule": "0 3 * * *" },
     { "path": "/api/entregas/retry", "schedule": "30 4 * * *" }

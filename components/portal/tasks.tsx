@@ -46,6 +46,16 @@ export function Tasks({ v, run, target }: Props) {
     [v.projects],
   );
   const [team, choose] = useState("");
+  const [projectId, pickProject] = useState("");
+  const roster = v.projects.find((p) => p.id === projectId)?.participants ?? [];
+  const assignees = v.people.filter(
+    (p) =>
+      p.status === "ACTIVE" &&
+      (projectId
+        ? roster.includes(p.id) &&
+          (v.me.role === "EXECUTIVE" || p.teams.includes(team))
+        : !team || p.teams.includes(team)),
+  );
   const task = v.tasks.find((t) => t.id === open);
   const member = v.me.role === "MEMBER";
   const close = () => {
@@ -54,6 +64,7 @@ export function Tasks({ v, run, target }: Props) {
   };
   const start = (t?: Task) => {
     select(t?.id || "");
+    pickProject(t?.project || "");
     choose(t?.team ?? (v.me.role === "DIRECTOR" ? v.me.teams[0] : ""));
     editing(true);
   };
@@ -71,9 +82,15 @@ export function Tasks({ v, run, target }: Props) {
       (!filter.due || t.due === filter.due) &&
       (!filter.late || late(t)),
   );
-  const owners = Array.from(new Set(v.tasks.flatMap((t) => t.people))).map(
-    (id) => ({ id, name: v.names[id] }),
-  );
+  const owners = Array.from(
+    new Set(
+      v.tasks
+        .filter(
+          (t) => !filters.project || (t.project || "none") === filters.project,
+        )
+        .flatMap((t) => t.people),
+    ),
+  ).map((id) => ({ id, name: v.names[id] }));
   return (
     <>
       <div className="bar">
@@ -93,14 +110,20 @@ export function Tasks({ v, run, target }: Props) {
           toggle(false);
           (document.activeElement as HTMLElement)?.blur();
         }}
-        onChange={(e) =>
+        onChange={(e) => {
+          if (e.target.getAttribute("name") === "project") {
+            const person = e.currentTarget.querySelector<HTMLSelectElement>(
+              "select[name=person]",
+            );
+            if (person) person.value = "";
+          }
           set(
             Object.fromEntries(new FormData(e.currentTarget)) as Record<
               string,
               string
             >,
-          )
-        }
+          );
+        }}
         onReset={() => set({})}
       >
         <div className="flex items-end gap-2">
@@ -334,21 +357,18 @@ export function Tasks({ v, run, target }: Props) {
                   (p) => p.active || p.id === task?.project,
                 )}
                 empty="Tarefa geral"
-                value={task?.project}
+                value={projectId}
+                onChange={pickProject}
               />
             </div>
             <Multi
               required
               label="Responsáveis"
               name="people"
-              options={v.people.filter(
-                (p) =>
-                  p.status === "ACTIVE" &&
-                  (!team ||
-                    p.teams.includes(team) ||
-                    task?.people.includes(p.id)),
-              )}
-              values={task?.people}
+              key={team + "/" + projectId}
+              options={assignees}
+              selectAll={!!projectId}
+              values={task?.project === projectId ? task.people : []}
             />
             <div className={rows}>
               <Pick
@@ -547,6 +567,33 @@ export function Tasks({ v, run, target }: Props) {
                 )}
               </div>
             </form>
+          )}
+          {task.finished && !task.cancelled && canManage(v.me, task) && (
+            <div className="grid gap-2">
+              {task.people.map((person) => (
+                <button
+                  key={person}
+                  className="btn"
+                  onClick={async () => {
+                    if (
+                      confirm(
+                        "Excluir esta tarefa da lista de " +
+                          v.names[person] +
+                          "? O histórico e a nota serão preservados.",
+                      ) &&
+                      (await run({
+                        action: "removeCompleted",
+                        id: task.id,
+                        person,
+                      }))
+                    )
+                      close();
+                  }}
+                >
+                  Excluir tarefa de {v.names[person]}
+                </button>
+              ))}
+            </div>
           )}
           <h2>Histórico</h2>
           {task.history.map((h, i) => (

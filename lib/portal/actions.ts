@@ -7,6 +7,7 @@ import { PDFDocument } from "pdf-lib";
 import { audit, check, current, Problem, revoke } from "./accounts.ts";
 import { transact } from "./store.ts";
 import { manages } from "./calendar.ts";
+import { linkEvent, meetLink } from "./meeting-event.ts";
 import { notify, visible, reminders } from "./access.ts";
 import {
   attendance,
@@ -38,6 +39,7 @@ const instant = z
   .regex(/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/)
   .refine((s) => date.safeParse(s.slice(0, 10)).success);
 const schema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("removeCompleted"), id, person: id }),
   z.object({ action: z.literal("deleteEvent"), id }),
   z.object({
     action: z.literal("event"),
@@ -144,8 +146,10 @@ const schema = z.discriminatedUnion("action", [
     end: instant.optional(),
     link: z
       .string()
-      .regex(/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/)
-      .or(z.literal(""))
+      .trim()
+      .max(1024)
+      .refine((v) => !v || !!meetLink(v))
+      .transform(meetLink)
       .optional(),
     project: id.or(z.literal("")).optional(),
     monitor: z.boolean().default(true),
@@ -182,12 +186,20 @@ const schema = z.discriminatedUnion("action", [
     id,
     key: z.string().regex(/^[\w-]+$/),
     person: id.or(z.literal("external")),
+    remember: z.literal("on").optional(),
     reason: text.min(1),
   }),
   z.object({ action: z.literal("reprocess"), id, reason: text.min(1) }),
   z.object({ action: z.literal("cancelMeeting"), id, reason: text.min(1) }),
   z.object({
     action: z.literal("reschedule"),
+    link: z
+      .string()
+      .trim()
+      .max(1024)
+      .refine((v) => !v || !!meetLink(v))
+      .transform(meetLink)
+      .optional(),
     id,
     reason: text.min(1),
     start: instant,
@@ -348,6 +360,7 @@ export async function mutate(
         );
         if (a.action === "deleteEvent") {
           check(old);
+          linkEvent(s, old.id, u.id, now);
           s.events = s.events?.filter((e) => e.id !== a.id);
           for (const f of old.files) blobs[f.id] = null;
           s.notices = s.notices.filter((n) => n.event !== old.id);
@@ -389,6 +402,7 @@ export async function mutate(
           if (remove.includes(f.id)) blobs[f.id] = null;
         if (old && old.start !== e.start)
           s.notices = s.notices.filter((n) => n.event !== e.id);
+        linkEvent(s, e.id, u.id, now, e);
         s.events = [e, ...(s.events || []).filter((x) => x.id !== id)];
         audit(s, u.id, e.id, old ? "Evento atualizado" : "Evento criado");
         break;
@@ -487,9 +501,37 @@ export async function mutate(
         audit(s, u.id, m.id, "Mensagem excluída pelo autor");
         break;
       }
+      case "removeCompleted": {
+        const t = s.tasks.find((x) => x.id === a.id);
+        check(
+          t &&
+            !t.archived &&
+            canManage(u, t) &&
+            !t.cancelled &&
+            t.finished &&
+            t.stage === "Concluída" &&
+            t.people.includes(a.person) &&
+            (!t.completedBy || t.completedBy.includes(a.person)),
+          "Selecione uma entrega concluída da sua diretoria.",
+        );
+        t.completedBy ??= [...t.people];
+        t.people = t.people.filter((id) => id !== a.person);
+        if (!t.people.length) t.archived = now;
+        s.notices = s.notices.filter(
+          (n) => n.task !== t.id || (!t.archived && n.user !== a.person),
+        );
+        const text =
+          "Tarefa concluída excluída da lista de " + s.users[a.person].name;
+        t.history.push({ actor: u.id, at: now, text });
+        audit(s, u.id, t.id, text);
+        break;
+      }
       case "task": {
         const t = a.id ? s.tasks.find((t) => t.id === a.id) : null;
-        check(u.role !== "MEMBER" && (!a.id || (t && canManage(u, t))));
+        check(
+          u.role !== "MEMBER" &&
+            (!a.id || (t && !t.archived && canManage(u, t))),
+        );
         check(!a.team || s.teams.includes(a.team), "Diretoria inválida.");
         check(valid(a.people), "Selecione ao menos um responsável ativo.");
         check(
@@ -504,6 +546,15 @@ export async function mutate(
             ),
           "Projeto inválido.",
         );
+        if (a.project) {
+          const roster = s.projects.find(
+            (p) => p.id === a.project,
+          )?.participants;
+          check(
+            a.people.every((id) => roster?.includes(id)),
+            "Selecione apenas integrantes do projeto.",
+          );
+        }
         const fields = {
           title: a.title,
           description: a.description,
@@ -622,6 +673,7 @@ export async function mutate(
         const t = s.tasks.find((t) => t.id === a.id);
         check(
           t &&
+            !t.archived &&
             canManage(u, t) &&
             !t.people.includes(u.id) &&
             !t.completedBy?.includes(u.id) &&
@@ -854,6 +906,7 @@ export async function mutate(
             m.date,
             m.time,
             m.end,
+            m.link,
             Object.keys(m.records),
             m.matches,
             m.cancelled,
@@ -874,6 +927,7 @@ export async function mutate(
               !!trial,
             );
         } else if (a.action === "reschedule") {
+          if (a.link) m.link = a.link;
           check(
             !m.sample &&
               Object.values(m.records).every((r) => !r.history?.length) &&
@@ -892,6 +946,7 @@ export async function mutate(
               ),
             "Corrija individualmente os registros consolidados.",
           );
+          check(!m.eventId, "Edite a reunião no calendário.");
           m.date = a.start.slice(0, 10);
           m.time = a.start.slice(11);
           m.end = a.end;
@@ -920,9 +975,37 @@ export async function mutate(
               m.sample &&
               (a.person === "external" || Object.hasOwn(m.records, a.person)),
           );
+          const account = m.sample.participants.find(
+            (p) => p.key === a.key,
+          )?.user;
+          if (
+            account &&
+            s.meetLinks?.[account] &&
+            s.meetLinks[account] !== a.person
+          )
+            delete s.meetLinks[account];
+          if (a.remember && a.person !== "external") {
+            check(
+              account &&
+                /^users\/[\w-]+$/.test(account) &&
+                !Object.values(s.users).some(
+                  (p) => p.googleId === account && p.id !== a.person,
+                ),
+              "Conta sem identificação ou já vinculada a outro perfil.",
+            );
+            (s.meetLinks ??= {})[account] = a.person;
+            audit(
+              s,
+              u.id,
+              a.person,
+              "Vínculo de frequência confirmado · " + m.title,
+            );
+          }
           (m.matches ??= {})[a.key] = a.person;
           delete m.stableSince;
           applySample(s, m, m.sample, Date.now());
+          // Confira novamente as sessões após confirmar uma nova identidade.
+          if (a.remember) m.next = Date.now() + 60000;
         } else {
           check(
             !trial &&
@@ -1028,7 +1111,7 @@ export async function mutate(
                 (!m.optional &&
                   r.status !== "Não convocado" &&
                   endOf(m) <= Date.now() &&
-                  (!m.link || (m.sample && m.sync === "Processada")) &&
+                  (!m.link || !!a.reason) &&
                   eligible(s.users[k], m.date)),
               "Ausência não elegível ou coleta pendente.",
             );

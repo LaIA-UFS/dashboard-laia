@@ -129,3 +129,99 @@ test("Isolamento, conferência, reprocessamento e justificativa", async () => {
   assert.equal(result.absent, 0);
   assert.equal(result.excused, 1);
 });
+
+test("Conta confirmada é reconhecida sem nome e correção manual prevalece", async () => {
+  const person = randomUUID(),
+    start = Date.now() - 3600000,
+    end = start + 3000000;
+  await transact((s) => {
+    s.users[person] = {
+      ...s.users.root,
+      id: person,
+      role: "MEMBER",
+      name: "Pessoa",
+      since: "01/01/2020",
+    };
+    s.sessions.root = { user: "root", expires: Date.now() + 60000 };
+  });
+  const create = () =>
+    mutate("root", {
+      action: "meeting",
+      title: "Teste",
+      description: "",
+      notes: "",
+      team: "",
+      kind: "Seleção",
+      date: "2026-01-01",
+      time: "11:00",
+      end: "2026-01-01T12:00",
+      people: [person],
+    });
+  const sample = {
+    conference: randomUUID(),
+    start,
+    end,
+    participants: [
+      {
+        key: "x",
+        user: "users/123",
+        label: "Pessoa",
+        intervals: [[start, end]],
+      },
+    ],
+  };
+  await create();
+  const id = await transact((s) => {
+    const m = s.meetings[0];
+    applySample(s, m, sample, Date.now());
+    assert.equal(m.records[person].status, "Pendente");
+    return m.id;
+  });
+  await mutate("root", {
+    action: "match",
+    id,
+    key: "x",
+    person,
+    remember: "on",
+    reason: "Conferido",
+  });
+  await create();
+  await transact((s) => {
+    const m = s.meetings[0];
+    sample.conference = randomUUID();
+    sample.participants[0].label = "Outro nome";
+    applySample(s, m, sample, Date.now());
+    assert.equal(m.records[person].status, "Presente");
+    Object.assign(m.records[person], {
+      source: "Manual",
+      status: "Falta justificada",
+    });
+    applySample(s, m, sample, Date.now());
+    assert.equal(m.records[person].status, "Falta justificada");
+    assert.ok(
+      !JSON.stringify(projectView(s, s.users.root, "frequencia")).includes(
+        "users/123",
+      ),
+    );
+  });
+});
+
+test("Fila começa durante o horário agendado e respeita cancelamento, próxima consulta e prazo", async () => {
+  const { nextCheck } = await import("../lib/portal/meet-queue.ts");
+  const start = Date.parse("2026-12-20T23:00Z");
+  const m = {
+    date: "2026-12-20",
+    time: "20:00",
+    end: "2026-12-20T21:00",
+    link: "https://meet.google.com/abc-defg-hij",
+    monitor: true,
+  };
+  assert.equal(nextCheck(m, start), start + 60000);
+  assert.equal(
+    nextCheck({ ...m, next: start + 120000 }, start),
+    start + 120000,
+  );
+  assert.equal(nextCheck({ ...m, cancelled: true }, start), undefined);
+  assert.equal(nextCheck(m, start + 3 * 86400000), undefined);
+  assert.equal(nextCheck(m, start - 7 * 86400000), undefined);
+});

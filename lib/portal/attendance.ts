@@ -186,6 +186,7 @@ export function applySample(s: State, m: Meeting, data: Sample, now: number) {
   );
   const groups = new Map<string, [number, number][]>();
   let unknown = 0;
+  m.resolved = {};
   for (const p of data.participants) {
     check(
       p.intervals.length &&
@@ -195,7 +196,10 @@ export function applySample(s: State, m: Meeting, data: Sample, now: number) {
       (m.matches && Object.hasOwn(m.matches, p.key)
         ? m.matches[p.key]
         : undefined) ??
-      (p.user && Object.values(s.users).find((u) => u.googleId === p.user)?.id);
+      (p.user &&
+        (Object.values(s.users).find((u) => u.googleId === p.user)?.id ??
+          s.meetLinks?.[p.user]));
+    if (id && Object.hasOwn(m.records, id)) m.resolved[p.key] = id;
     if (id === "external") continue;
     if (!id || !Object.hasOwn(m.records, id)) {
       unknown++;
@@ -219,7 +223,7 @@ export function applySample(s: State, m: Meeting, data: Sample, now: number) {
     const u = s.users[id];
     const span = consolidate(groups.get(id) ?? [], data.start, data.end);
     const status =
-      !u || !eligible(u, m.date) || !u.since
+      !u || !eligible(u, m.date) || (!u.since && !span.duration)
         ? "Pendente"
         : span.duration
           ? span.percent >= (m.minimum ?? 75)
@@ -249,7 +253,8 @@ export function applySample(s: State, m: Meeting, data: Sample, now: number) {
     : pending
       ? pending + " pendência(s)"
       : "Processada";
-  m.next = now + (stable ? 86400000 : 3600000);
+  m.next =
+    now + (stable ? 86400000 : now - data.end < 300000 ? 120000 : 3600000);
   m.attempts = 0;
   refreshScores(s, now);
 }

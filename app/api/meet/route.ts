@@ -1,3 +1,4 @@
+import { scheduleMeet } from "@/lib/portal/meet-queue";
 import { auditScopes, syncSheet } from "@/lib/portal/sheet";
 import { after } from "next/server";
 import { NextRequest, NextResponse } from "next/server";
@@ -233,7 +234,7 @@ export async function GET(req: NextRequest) {
           : "Conta Google verificada",
       );
     });
-    if (institution) after(syncSheet);
+    if (institution) { after(syncSheet); after(() => scheduleMeet()); }
     dest += "?google=ok";
   } catch {
     dest += "?google=erro";

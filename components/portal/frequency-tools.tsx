@@ -48,6 +48,12 @@ export function Overview({
           </small>
         </div>
       </div>
+      {count("Presença parcial") > 0 && (
+        <small>
+          {count("Presença parcial")} com presença parcial · abaixo do mínimo de
+          participação
+        </small>
+      )}
       <div className="freq-numbers">
         {[
           [n, "Presenças"],
@@ -105,7 +111,6 @@ export function Absence({
         !m.optional &&
         !m.cancelled &&
         m.monitor !== false &&
-        (!m.link || m.sync === "Processada") &&
         Date.parse((m.end || m.date + "T" + m.time) + ":00-03:00") <= time,
     )
     .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));

@@ -1,3 +1,4 @@
+import {scheduleMeet} from "@/lib/portal/meet-queue";
 import {syncSheet} from "@/lib/portal/sheet";
 import {reconcile} from "@/lib/portal/meet";
 import {refreshScores} from "@/lib/portal/performance";
@@ -60,6 +61,6 @@ export async function GET(r: Request) {
     for (const u of Object.values(s.users))
       if (u.status === "ACTIVE") reminders(s, u);
   });
-  await Promise.all([dispatch(),syncSheet()]);
+  await Promise.all([dispatch(),syncSheet(),scheduleMeet()]);
   return new Response(null, { status: 204 });
 }

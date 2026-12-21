@@ -498,6 +498,7 @@ export function Calendar({ v, run, target }: Props) {
                 value={item?.link}
               />
             </div>
+            <small>Em reuniões com link do Google Meet, a frequência dos convidados será acompanhada automaticamente.</small>
             {admin && (
               <label>
                 <input

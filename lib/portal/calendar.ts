@@ -44,7 +44,7 @@ export function calendar(s: State, u: User): Entry[] {
     .filter((e) => manages(u, e) || involved(e, u) || u.role === "EXECUTIVE")
     .map((e) => ({ ...e }));
   for (const m of s.meetings)
-    if (!m.cancelled && (u.role === "EXECUTIVE" || Object.hasOwn(m.records, u.id))) {
+    if (!m.eventId && !m.cancelled && (u.role === "EXECUTIVE" || Object.hasOwn(m.records, u.id))) {
       const start = m.date + "T" + m.time;
       entries.push({
         ...base,
@@ -61,7 +61,7 @@ export function calendar(s: State, u: User): Entry[] {
     }
   for (const t of s.tasks)
     if (
-      !t.cancelled && t.due &&
+      !t.archived && !t.cancelled && t.due &&
       (u.role === "EXECUTIVE" ||
         (u.role === "DIRECTOR" && u.teams.includes(t.team)) ||
         t.people.includes(u.id))

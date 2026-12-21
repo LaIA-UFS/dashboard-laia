@@ -40,7 +40,7 @@ export async function switchTrial(
         };
       }
       s.projects = [
-        { id: randomUUID(), name: "Projeto de teste", active: true },
+        { id: randomUUID(), name: "Projeto de teste", active: true, participants: Object.keys(s.users).filter(k => k !== "root") },
       ];
     }
     const user = Object.values(s.users).find((u) => u.role === role);

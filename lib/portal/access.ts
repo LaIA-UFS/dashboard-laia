@@ -19,7 +19,7 @@ export function participates(user: User, message: Message) {
   );
 }
 export function visible(user: User, t: Task) {
-  return canManage(user, t) || t.people.includes(user.id);
+  return !t.archived && (canManage(user, t) || t.people.includes(user.id));
 }
 export function notify(
   s: State,
@@ -241,7 +241,17 @@ export function projectView(s: State, user: User, section: string): View {
                 tasks.some((t) => t.project === p.id) ||
                 events.some((e) => e.project === p.id),
             )
-            .map(({ id, name, active }) => ({ id, name, active }))
+            .map(({ id, name, active, participants }) => ({
+              id,
+              name,
+              active,
+              participants:
+                !member && section === "tarefas"
+                  ? participants?.filter((k) =>
+                      people.some((p) => p.id === k && p.status === "ACTIVE"),
+                    )
+                  : undefined,
+            }))
         : [],
     tasks:
       showTasks && !agenda
@@ -267,6 +277,7 @@ export function projectView(s: State, user: User, section: string): View {
         ? s.meetings.map((m) => ({
             ...m,
             original: undefined,
+            resolved: undefined,
             sample:
               frequency && m.sample
                 ? {
@@ -274,6 +285,7 @@ export function projectView(s: State, user: User, section: string): View {
                     conference: "",
                     participants: m.sample.participants.map((p) => ({
                       ...p,
+                      signedIn: !!p.user,
                       user: undefined,
                     })),
                   }
@@ -284,6 +296,7 @@ export function projectView(s: State, user: User, section: string): View {
                     m.sample.participants.map((p) => [
                       p.key,
                       m.matches?.[p.key] ||
+                        m.resolved?.[p.key] ||
                         Object.values(s.users).find(
                           (u) =>
                             p.user && u.googleId === p.user && m.records[u.id],

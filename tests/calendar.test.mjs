@@ -133,6 +133,7 @@ test("prazos seguem o card e as reuniões ocultam notas e presença", async () =
     ...task,
     id,
     due: next,
+    project: "",
     people: [other],
     team: "Pesquisa",
     advance: 1,
@@ -164,6 +165,26 @@ test("prazos seguem o card e as reuniões ocultam notas e presença", async () =
   });
   const m = (await view(first)).events.find((e) => e.source === "meeting");
   assert.ok(m && !m.records && !m.notes);
+});
+
+test("Meet da agenda gera uma só chamada e acompanha alterações", async () => {
+  const entry = {
+    ...event,
+    kind: "Reunião",
+    link: "https://meet.google.com/abc-defg-hij?authuser=1",
+  };
+  await mutate(director, entry);
+  const m = (await readState()).meetings[0];
+  assert.equal(m.link, "https://meet.google.com/abc-defg-hij");
+  assert.deepEqual(Object.keys(m.records), [first]);
+  assert.equal(
+    (await view(first)).events.filter((e) => e.id === m.id).length,
+    1,
+  );
+  await mutate(director, { ...entry, id: m.id, end: now + "T12:00" });
+  assert.equal((await readState()).meetings[0].end, now + "T12:00");
+  await mutate(director, { action: "deleteEvent", id: m.id });
+  assert.equal((await readState()).meetings[0].cancelled, true);
 });
 
 test("fila sem sessões tenta novamente e registra apenas um envio por pessoa", async (t) => {

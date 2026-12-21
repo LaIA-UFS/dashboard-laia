@@ -201,6 +201,30 @@ export function Individual({ v, run }: Props) {
     </div>
   );
 }
+// Sugestão para revisão humana. Nunca grava presença por semelhança.
+function suggestMember(label: string, m: Meeting, people: Person[]) {
+  const words = (s: string) =>
+    s
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .split(/[^a-z]+/)
+      .filter(
+        (w) =>
+          w.length > 2 && !["das", "dos", "sem", "identificacao"].includes(w),
+      );
+  const key = words(label);
+  if (key.length < 2) return "";
+  const candidates = people.filter((p) => {
+    const name = words(p.name);
+    return (
+      m.records[p.id] &&
+      key[0] === name[0] &&
+      key.every((w) => name.includes(w))
+    );
+  });
+  return candidates.length === 1 ? candidates[0].id : "";
+}
 export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
   const rules = v.rules ?? defaults;
   const [message, setMessage] = useState("");
@@ -228,8 +252,9 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
         <GoogleResult />
         <h2>Google Meet · {v.meetConnected ? "Conectado" : "Desconectado"}</h2>
         <p>
-          Use o link da reunião já criada. A coleta ocorre após o término, nas
-          rotinas diárias. Participantes desconhecidos exigem conferência.
+          Informe o link na reunião do calendário ou em Nova reunião. A coleta
+          começa assim que o Meet disponibiliza as sessões encerradas. Confirme
+          as contas desconhecidas em Reuniões e processamento.
         </p>
         {v.me.role === "EXECUTIVE" && !v.me.trial && (
           <form
@@ -354,6 +379,17 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
                         {reason}
                       </Form>
                     )}
+                    {m.sample && (
+                      <p>
+                        {m.sample.participants.length} contas no Meet ·{" "}
+                        {
+                          m.sample.participants.filter(
+                            (p) => !m.matches?.[p.key],
+                          ).length
+                        }{" "}
+                        sem vínculo
+                      </p>
+                    )}
                     {m.sample?.participants.map((p) => (
                       <details key={p.key}>
                         <summary>
@@ -375,6 +411,10 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
                           <Pick
                             name="person"
                             label="Identidade verificada"
+                            value={
+                              m.matches?.[p.key] ||
+                              suggestMember(p.label, m, v.people)
+                            }
                             empty="Selecione"
                             required
                             options={[
@@ -382,11 +422,17 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
                               { id: "external", name: "Participante externo" },
                             ]}
                           />
+                          {p.signedIn && (
+                            <label>
+                              <input type="checkbox" name="remember" />{" "}
+                              Reconhecer esta conta nas próximas reuniões
+                            </label>
+                          )}
                           {reason}
                         </Form>
                       </details>
                     ))}
-                    {!m.sample && (
+                    {!m.sample && !m.eventId && (
                       <details>
                         <summary>Reagendar ou ajustar convocação</summary>
                         <Form
@@ -396,6 +442,12 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
                             })(f)
                           }
                         >
+                          <Field
+                            name="link"
+                            type="url"
+                            label="Link do Google Meet"
+                            value={m.link}
+                          />
                           <Field
                             name="start"
                             label="Início"

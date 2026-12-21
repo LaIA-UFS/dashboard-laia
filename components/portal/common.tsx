@@ -132,20 +132,38 @@ export function Multi({
   name,
   options,
   values = [],
+  selectAll = false,
   required = false,
 }: {
   label: string;
   name: string;
   options: Choices;
   values?: string[];
+  selectAll?: boolean;
   required?: boolean;
 }) {
+  const [selection, setSelection] = useState(values);
+  const ids = options.map((o) => (typeof o === "string" ? o : o.id));
+  const count = ids.filter((id) => selection.includes(id)).length;
   return (
     <fieldset data-required={required || undefined}>
       <legend>
         {label}
         {required && <Required />}
       </legend>
+      {selectAll && ids.length > 0 && (
+        <label className="flex items-center gap-2 p-2">
+          <input
+            type="checkbox"
+            ref={(el) => {
+              if (el) el.indeterminate = count > 0 && count < ids.length;
+            }}
+            checked={count === ids.length}
+            onChange={(e) => setSelection(e.target.checked ? ids : [])}
+          />
+          Todos ({count}/{ids.length})
+        </label>
+      )}
       <div className="max-h-44 overflow-y-auto rounded-lg border p-2">
         {options.length === 0 && <small>Nenhuma opção disponível.</small>}
         {options.map((o) => {
@@ -157,7 +175,17 @@ export function Multi({
                 type="checkbox"
                 name={name}
                 value={id}
-                defaultChecked={values.includes(id)}
+                {...(selectAll
+                  ? {
+                      checked: selection.includes(id),
+                      onChange: () =>
+                        setSelection((old) =>
+                          old.includes(id)
+                            ? old.filter((k) => k !== id)
+                            : [...old, id],
+                        ),
+                    }
+                  : { defaultChecked: values.includes(id) })}
               />
               {title}
             </label>
