@@ -252,6 +252,7 @@ export function projectView(s: State, user: User, section: string): View {
     rules: frequency ? s.rules : undefined,
     sheetAccess: frequency ? s.sheetAccess : undefined,
     sheetResult: frequency ? s.sheetResult : undefined,
+    googleAgenda: frequency ? s.googleAgenda : undefined,
     meetConnected: frequency ? !!s.meetToken : undefined,
     meetings:
       frequency || (authorized && admin && manage)

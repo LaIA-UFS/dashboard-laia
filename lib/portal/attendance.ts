@@ -201,6 +201,12 @@ export function applySample(s: State, m: Meeting, data: Sample, now: number) {
       (p.user &&
         (Object.values(s.users).find((u) => u.googleId === p.user)?.id ??
           s.meetLinks?.[p.user]));
+    if (m.googleEvent && id && id !== "external" && id !== "root" && !Object.hasOwn(m.records, id)) {
+      const person = s.users[id];
+      if (person && eligible(person, m.date))
+        m.records[id] = { actor: "Meet", name: person.name, teams: person.teams, optionalInvite: true,
+          at: new Date(now).toISOString(), status: "Pendente", notes: "", reason: "" };
+    }
     if (id && Object.hasOwn(m.records, id)) m.resolved[p.key] = id;
     if (id === "external") continue;
     if (!id || !Object.hasOwn(m.records, id)) {
@@ -231,7 +237,7 @@ export function applySample(s: State, m: Meeting, data: Sample, now: number) {
           ? span.percent >= (m.minimum ?? 75)
             ? "Presente"
             : "Presença parcial"
-          : m.optional
+          : m.optional || row.optionalInvite
             ? "Não convocado"
             : unknown || !stable || !u.googleId
               ? "Pendente"

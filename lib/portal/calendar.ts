@@ -1,4 +1,5 @@
 import {
+  canRecordAttendance,
   overdue,
   today,
   type CalendarEvent as Entry,
@@ -44,7 +45,7 @@ export function calendar(s: State, u: User): Entry[] {
     .filter((e) => manages(u, e) || involved(e, u) || u.role === "EXECUTIVE")
     .map((e) => ({ ...e }));
   for (const m of s.meetings)
-    if (!m.eventId && !m.cancelled && (u.role === "EXECUTIVE" || Object.hasOwn(m.records, u.id))) {
+    if (!m.eventId && !m.cancelled && ((m.googleEvent ? canRecordAttendance(u) : u.role === "EXECUTIVE") || Object.hasOwn(m.records, u.id))) {
       const start = m.date + "T" + m.time;
       entries.push({
         ...base,
@@ -56,7 +57,7 @@ export function calendar(s: State, u: User): Entry[] {
         start,
         end: m.end || start, link:m.link||"", project:m.project||"",
         source: "meeting",
-        people: Object.keys(m.records),
+        people: m.googleEvent && !canRecordAttendance(u) ? [u.id] : Object.keys(m.records),
       });
     }
   for (const t of s.tasks)

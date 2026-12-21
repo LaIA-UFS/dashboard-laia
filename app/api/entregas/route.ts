@@ -1,4 +1,4 @@
-import {scheduleMeet} from "@/lib/portal/meet-queue";
+import {scheduleMeet, scheduleAgenda} from "@/lib/portal/meet-queue";
 import {syncSheet} from "@/lib/portal/sheet";
 import {reconcile} from "@/lib/portal/meet";
 import {refreshScores} from "@/lib/portal/performance";
@@ -55,6 +55,7 @@ export async function GET(r: Request) {
       { headers: { "Cache-Control": "private, no-store" } },
     );
   }
+  await scheduleAgenda();
   await reconcile();
   await transact((s) => {
     refreshScores(s);

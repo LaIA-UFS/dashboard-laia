@@ -21,6 +21,7 @@ export async function deliver(
   button: string,
   path: string,
   id: string,
+  pdf?: { filename: string; content: Buffer },
 ) {
   const {
     GOOGLE_CLIENT_ID: clientId,
@@ -40,6 +41,7 @@ export async function deliver(
   const footer =
     "Atenciosamente,\nLiga Acadêmica de Inteligência Artificial — LaIA";
   const message = await transport.sendMail({
+    attachments: pdf ? [{ ...pdf, contentType: "application/pdf" }] : undefined,
     from: { name: "LaIAMAP", address: ADMIN_EMAIL },
     to,
     subject: subject.replace(/[\r\n]/g, " "),

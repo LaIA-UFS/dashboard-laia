@@ -1,5 +1,6 @@
 import { canRecordAttendance, type Person } from "@/lib/portal/model";
-import { scheduleMeet } from "@/lib/portal/meet-queue";
+import { calendarScope, settingsScope } from "@/lib/portal/google-agenda";
+import { scheduleMeet, scheduleAgenda } from "@/lib/portal/meet-queue";
 import { auditScopes, syncSheet } from "@/lib/portal/sheet";
 import { after } from "next/server";
 import { NextRequest, NextResponse } from "next/server";
@@ -83,6 +84,11 @@ export async function POST(req: NextRequest) {
         : session.user.id !== "root",
     );
     const dest = origin() + (institution ? "/frequencia" : "/perfil");
+    if (req.nextUrl.searchParams.has("agenda")) {
+      check(institution && session.state.googleAgenda);
+      await scheduleAgenda(true);
+      return NextResponse.redirect(dest, 303);
+    }
     if (req.nextUrl.searchParams.has("sync")) {
       check(institution && session.state.sheetAccess);
       await syncSheet();
@@ -94,6 +100,7 @@ export async function POST(req: NextRequest) {
         if (institution) {
           check(canConfigureMeet(u));
           delete s.meetToken;
+          delete s.googleAgenda;
           delete s.sheetAccess;
           delete s.sheetResult;
           delete s.sheetLease;
@@ -122,7 +129,7 @@ export async function POST(req: NextRequest) {
         (institution
           ? " " +
             [
-              scope,
+              scope, calendarScope, settingsScope,
               ...(process.env.ATTENDANCE_SHEET_ID ? auditScopes : []),
             ].join(" ")
           : ""),
@@ -208,6 +215,12 @@ export async function GET(req: NextRequest) {
             token.refresh_token &&
             token.scope?.split(" ").includes(scope),
         );
+        const grants = new Set(token.scope?.split(" "));
+        if (s.googleAgenda && !grants.has(calendarScope)) throw new Problem();
+        if (s.sheetAccess && !auditScopes.every(x => grants.has(x))) throw new Problem();
+        if (grants.has(calendarScope)) s.googleAgenda = {
+          since: s.googleAgenda?.since ?? Date.now(), settings: grants.has(settingsScope),
+        };
         s.sheetAccess =
           !!process.env.ATTENDANCE_SHEET_ID &&
           auditScopes.every((x) => token.scope?.split(" ").includes(x));
@@ -238,7 +251,7 @@ export async function GET(req: NextRequest) {
           : "Conta Google verificada",
       );
     });
-    if (institution) { after(syncSheet); after(() => scheduleMeet()); }
+    if (institution) { after(syncSheet); after(() => scheduleMeet()); after(() => scheduleAgenda(true)); }
     dest += "?google=ok";
   } catch {
     dest += "?google=erro";

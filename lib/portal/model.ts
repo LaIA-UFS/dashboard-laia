@@ -97,6 +97,7 @@ export const attendance = [
   "Não convocado",
 ] as const;
 export type RecordRow = {
+  optionalInvite?: boolean;
   source?: "Meet" | "Manual" | "Revisão";
   teams?: string[];
   name?: string;
@@ -139,6 +140,15 @@ export type Sample = {
   }[];
 };
 export interface Meeting {
+  googleEvent?: string;
+  nativeMeet?: boolean;
+  unmatched?: number;
+  transcription?: "enabled" | "unavailable";
+  setupNext?: number;
+  minutesSent?: number;
+  minutesLease?: number;
+  minutesNext?: number;
+  minutesStatus?: string;
   eventId?: string;
   resolved?: Record<string,string>;
   end?: string;
@@ -252,6 +262,7 @@ export type Job = {
 export interface State {
   meetLinks?: Record<string,string>;
   meetToken?: string;
+  googleAgenda?: { since: number; settings: boolean; last?: number; error?: string; lease?: number };
   sheetLease?: number;
   sheetPending?: boolean;
   sheetAccess?: boolean;
@@ -281,6 +292,7 @@ export interface State {
 export interface View {
   rules?: Rules;
   meetConnected?: boolean;
+  googleAgenda?: State["googleAgenda"];
   sheetAccess?: boolean;
   sheetResult?: State["sheetResult"];
   absenceWarnings?: Record<string, string>;

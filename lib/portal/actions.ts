@@ -935,7 +935,8 @@ export async function mutate(
           check(
             m.sample?.participants.some((p) => p.key === a.key) &&
               m.sample &&
-              (a.person === "external" || Object.hasOwn(m.records, a.person)),
+              (a.person === "external" || Object.hasOwn(m.records, a.person) ||
+                (m.googleEvent && valid([a.person]))),
           );
           const account = m.sample.participants.find(
             (p) => p.key === a.key,

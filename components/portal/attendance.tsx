@@ -219,7 +219,7 @@ function suggestMember(label: string, m: Meeting, people: Person[]) {
   const candidates = people.filter((p) => {
     const name = words(p.name);
     return (
-      m.records[p.id] &&
+      (m.records[p.id] || (m.googleEvent && p.status === "ACTIVE")) &&
       key[0] === name[0] &&
       key.every((w) => name.includes(w))
     );
@@ -252,11 +252,22 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
       <section className="box">
         <GoogleResult />
         <h2>Google Meet · {v.meetConnected ? "Conectado" : "Desconectado"}</h2>
-        <p>
-          Informe o link na reunião do calendário ou em Nova reunião. A coleta
-          começa assim que o Meet disponibiliza as sessões encerradas. Confirme
-          as contas desconhecidas em Reuniões e processamento.
-        </p>
+        <p>O LaIAMAP lê a agenda principal da LaIA a cada três minutos. Reuniões com Meet geram chamada e coleta de presença. Confira as contas sem vínculo em Reuniões e processamento.</p>
+        <h3>Google Agenda e atas</h3>
+        <p role="status">{v.googleAgenda?.error ||
+          (v.googleAgenda?.last ? "Última leitura em " + when(v.googleAgenda.last) :
+            v.googleAgenda ? "Primeira leitura pendente" : "Aguardando autorização da presidência")}</p>
+        <small>Nas salas criadas na agenda da LaIA, o sistema solicita a transcrição automática do Meet. A disponibilidade depende da licença e da entrada do organizador ou coorganizador. A minuta em PDF é enviada somente a laia@dcomp.ufs.br.</small>
+        {v.me.role === "EXECUTIVE" && v.meetConnected && !v.me.trial && (
+          <div className="flex flex-wrap gap-2">
+            <form method="post" action="/api/meet?institution">
+              <button className="primary">{v.googleAgenda?.settings ? "Renovar permissões do Google" : "Autorizar Agenda e atas"}</button>
+            </form>
+            {v.googleAgenda && <form method="post" action="/api/meet?institution&agenda">
+              <button className="btn">Atualizar agenda agora</button>
+            </form>}
+          </div>
+        )}
         {v.me.role === "EXECUTIVE" && !v.me.trial && (
           <form
             method="post"
@@ -368,6 +379,16 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
                 <p>
                   {m.time} – {m.end?.replace("T", " ")} · {m.kind} {m.team}
                 </p>
+                {m.googleEvent && !m.cancelled && (
+                  <section>
+                    <strong>Google Agenda</strong>
+                    {!!m.unmatched && <p>{m.unmatched} convite(s) sem vínculo único no cadastro.</p>}
+                    <p>{m.minutesStatus || (m.transcription === "enabled" ? "Transcrição automática ativada" :
+                      m.transcription === "unavailable" ? "Confira a licença e as permissões de transcrição no Meet" :
+                      !m.link ? "Chamada manual · sem link do Meet" :
+                      !m.nativeMeet || !v.googleAgenda?.settings ? "Ative a transcrição na sala do Meet" : "Aguardando configuração da sala")}</p>
+                  </section>
+                )}
                 {m.link && (
                   <p>
                     Última consulta {when(m.checked)} · Mínimo {m.minimum}%
@@ -419,7 +440,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
                             empty="Selecione"
                             required
                             options={[
-                              ...v.people.filter((p) => m.records[p.id]),
+                              ...v.people.filter((p) => m.records[p.id] || (m.googleEvent && p.status === "ACTIVE")),
                               { id: "external", name: "Participante externo" },
                             ]}
                           />
