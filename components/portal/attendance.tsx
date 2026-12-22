@@ -253,7 +253,10 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
               method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)
             }).catch(() => null);
             if (response?.ok) location.replace("/frequencia?agenda=1");
-            else report("Falha na validação do serviço de transcrição.");
+            else {
+              const failure = await response?.json().catch(()=>null);
+              report(failure?.message ?? (response ? "LaIAMAP HTTP " + response.status : "Sem conexão com o LaIAMAP"));
+            }
           }}>
             <label>Modal Key<input name="key" type="password" required autoComplete="off" /></label>
             <label>Modal Secret<input name="secret" type="password" required autoComplete="off" /></label>
