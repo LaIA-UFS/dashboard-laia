@@ -16,12 +16,16 @@ test("Recupera autorização existente, importa, prepara sala, coleta e envia um
   const event={id:"evt",organizer:{email:institution},start:{dateTime:iso(-600000)},
     end:{dateTime:iso(600000)},hangoutLink:"https://meet.google.com/abc-defg-hij"};
   const name="conferenceRecords/unit";
-  let mail=0, patches=0;
+  let mail=0, patches=0, renewals=0;
   const secret=await sealData({refresh:"dummy"},{password:process.env.SESSION_SECRET,ttl:0});
   await transact(s=>{ s.meetToken=secret; s.users.person={id:"person",name:"Teste",status:"ACTIVE",
     teams:[],googleId:"users/1",since:"01/01/2020"}; });
   t.mock.method(globalThis,"fetch",async (url,init)=>{
-    if(url.includes("oauth2.googleapis.com")) return Response.json({access_token:"test",scope:[scope,calendarScope,settingsScope].join(" ")});
+    if(url.includes("oauth2.googleapis.com")) {
+      assert.equal(init.body.get("grant_type"),"refresh_token");
+      if (init.body.get("refresh_token")==="dummy") renewals++;
+      return Response.json({access_token:"test-"+renewals,scope:[scope,calendarScope,settingsScope].join(" ")});
+    }
     if(url.includes("/calendar/v3/")) return Response.json({items:[event]});
     if(init.method==="PATCH"){ patches++; return Response.json(JSON.parse(init.body)); }
     if(url.includes("/spaces/")) return Response.json({name:"spaces/unit",meetingCode:"abc-defg-hij"});
@@ -48,4 +52,7 @@ test("Recupera autorização existente, importa, prepara sala, coleta e envia um
   assert.ok(s.meetings[0].minutesSent);
   assert.equal(mail,1);
   assert.equal(patches,1);
+  assert.equal(s.meetToken,secret);
+  assert.ok(renewals >= 4);
+  assert.ok(!s.googleAgenda.error);
 });

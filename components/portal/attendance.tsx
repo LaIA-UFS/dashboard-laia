@@ -1,7 +1,6 @@
 import { LocalMinutes } from "./local-minutes";
 import { AttendanceCharts } from "./attendance-charts";
 import { Overview, RecordTitle } from "./frequency-tools";
-import { GoogleResult } from "./google-result";
 import { useEffect, useState } from "react";
 import {
   defaults,
@@ -229,104 +228,23 @@ function suggestMember(label: string, m: Meeting, people: Person[]) {
 }
 export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
   const rules = v.rules ?? defaults;
-  const [message, setMessage] = useState("");
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
   }, []);
-  async function probe(f: FormData) {
-    setMessage("Consultando…");
-    try {
-      const response = await fetch("/api/meet?check", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...Object.fromEntries(f),
-          link: String(f.get("link")).split("?")[0],
-        }),
-      });
-      setMessage((await response.json()).message);
-    } catch {
-      setMessage(
-        "Confira a sessão, o link e o horário de término. Use uma reunião encerrada nos últimos 30 dias.",
-      );
-    }
-  }
   return (
     <>
       <section className="box">
-        <GoogleResult />
         <h2>Agenda e Meet</h2>
         <p role="status">{v.googleAgenda?.error ||
           (!v.meetConnected || !v.googleAgenda ? "Conexão pendente" :
             !v.googleAgenda.settings ? "Agenda conectada · falta permissão para atas" :
             !v.googleAgenda.last ? "Sincronizando…" :
             (now - v.googleAgenda.last > 300000 ? "Última leitura · " : "Sincronizado · ") + when(v.googleAgenda.last))}</p>
-        {v.me.role === "EXECUTIVE" && !v.me.trial && !v.googleAgenda?.settings && (
-          <form method="post" action="/api/meet?institution">
-            <button className="primary">Conectar Agenda e Meet</button>
-          </form>
+        {v.sheetAccess && v.sheetResult && !v.sheetResult.ok && (
+          <small role="status">{v.sheetResult.message}</small>
         )}
-        <details>
-          <summary>Configurações</summary>
-          {v.me.role === "EXECUTIVE" && !v.me.trial && v.meetConnected && (
-            <div className="flex flex-wrap gap-2">
-              {v.googleAgenda && <form method="post" action="/api/meet?institution&agenda">
-                <button className="btn">Sincronizar agenda</button>
-              </form>}
-              {v.googleAgenda?.settings && <form method="post" action="/api/meet?institution">
-                <button className="btn">Reconectar</button>
-              </form>}
-              <form method="post" action="/api/meet?institution&remove">
-                <button className="btn">Desconectar</button>
-              </form>
-            </div>
-          )}
-        <h3>Planilha de auditoria</h3>
-        <p>
-          {v.sheetAccess
-            ? v.sheetResult
-              ? v.sheetResult.message + " · " + when(v.sheetResult.at)
-              : "Sincronização pendente"
-            : "Aguardando autorização da conta institucional"}
-        </p>
-
-        {v.me.role === "EXECUTIVE" && !v.me.trial && v.meetConnected && (
-          <form
-            method="post"
-            action={
-              v.sheetAccess
-                ? "/api/meet?institution&sync"
-                : "/api/meet?institution"
-            }
-          >
-            <button className="btn">
-              {v.sheetAccess ? "Sincronizar agora" : "Autorizar planilha"}
-            </button>
-          </form>
-        )}
-        {v.me.role === "EXECUTIVE" && v.meetConnected && (
-          <details>
-            <summary>Verificar reunião encerrada</summary>
-            <p>
-              Consulta apenas os totais, sem registrar faltas ou enviar avisos.
-            </p>
-            <Form submit={probe} button="Consultar Meet">
-              <Field name="link" type="url" label="Link do Meet" required />
-              <Field name="date" type="date" label="Data" required />
-              <Field name="time" type="time" label="Início" required />
-              <Field
-                name="end"
-                type="datetime-local"
-                label="Término"
-                required
-              />
-            </Form>
-            <p role="status">{message}</p>
-          </details>
-        )}
-        </details>
         <details>
           <summary>Critérios e alertas</summary>
           <Form
