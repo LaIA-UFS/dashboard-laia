@@ -9,11 +9,18 @@ export class ModalStatus extends Error {}
 async function request({key,secret}: Credentials, payload: Record<string,string>) {
   if (!key || !secret) throw Error("Configuração ausente");
   const res = await fetch(endpoint, {
-    headers: {"Modal-Key":key, "Modal-Secret":secret, "Content-Type":"application/json"},
+    headers: {Authorization:"Bearer "+key+"."+secret, "Content-Type":"application/json"},
     method:"POST", body:JSON.stringify(payload), redirect:"error", cache:"no-store",
     signal:AbortSignal.timeout(30000),
   });
-  if (!res.ok) throw new ModalStatus("Modal HTTP " + res.status);
+  if (!res.ok) {
+    if (res.status === 401) {
+      const reason = await res.text();
+      if (reason.includes("missing credentials")) throw new ModalStatus("Modal não recebeu a credencial");
+      if (reason.includes("invalid credentials")) throw new ModalStatus("Modal recusou a credencial");
+    }
+    throw new ModalStatus("Modal HTTP " + res.status);
+  }
   return res.json();
 }
 const credentials = (sealed:string) => unsealData<Credentials>(sealed, {

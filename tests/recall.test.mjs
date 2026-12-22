@@ -87,7 +87,7 @@ test("Attendee tem prioridade, não duplica o bot e informa bloqueio de login",a
   t.mock.method(globalThis,"fetch",async(url,req)=>{
     if(url.includes("/v2/spaces/"))return Response.json({meetingCode:"abc-defg-hij",activeConference:{conferenceRecord:conference}});
     assert.equal(url,"https://laia--laia-atas-gateway.us-east.modal.run");
-    assert.equal(req.headers["Modal-Secret"],"credential");
+    assert.equal(req.headers.Authorization,"Bearer local.credential");
     assert.equal(req.redirect,"error");
     const body=JSON.parse(req.body);
     if(body.link){attempts++;assert.equal(body.link,m.link);return Response.json({id:"fc-123456789"});}
@@ -112,7 +112,7 @@ test("Validação do Modal preserva o código HTTP sem expor a resposta ou o seg
   let status=401;
   t.mock.method(globalThis,"fetch",async(url,init)=>{
     assert.deepEqual(JSON.parse(init.body),{action:"health"});
-    assert.equal(init.headers["Modal-Key"],input.key);
+    assert.equal(init.headers.Authorization,"Bearer test.private");
     if(status===200)return Response.json({service:"laia-atas-v1"});
     return new Response("private",{status});
   });
