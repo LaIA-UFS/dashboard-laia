@@ -1,5 +1,5 @@
 import { syncAgenda } from "./agenda-sync.ts";
-import { send } from "@vercel/queue";
+import { QueueClient } from "@vercel/queue";
 import { readState, transact } from "./store.ts";
 import { startOf, endOf } from "./attendance.ts";
 import { calendarScope, settingsScope } from "./google-agenda.ts";
@@ -32,15 +32,26 @@ export async function recoverAgendaGrant() {
   }
 }
 
-// A single chain per time slot. The daily jobs restart it after an outage.
+// A delayed task must reach the live production build, even after a rollout.
+function producer() {
+  return new QueueClient({ deploymentId: null });
+}
+
+export function agendaSlots(now: number, immediate: boolean) {
+  const minute = 60000;
+  const next = (Math.floor(now / minute) + 1) * minute;
+  // Seed beyond the previous three-minute cycle. Keys collapse overlapping jobs.
+  return immediate ? [now, next, next + minute, next + 2 * minute, next + 3 * minute] : [next];
+}
 export async function scheduleAgenda(immediate = false) {
   if (process.env.VERCEL_ENV !== "production" || !(await readState()).googleAgenda) return;
-  const now = Date.now(), interval = 60000;
-  const at = immediate ? now : (Math.floor(now / interval) + 1) * interval;
-  await send("meet-attendance", { id: "agenda", at }, {
-    delaySeconds: Math.ceil((at - now) / 1000), retentionSeconds: 3600,
-    idempotencyKey: "calendar-" + at,
-  });
+  const now = Date.now(), { send } = producer();
+  await Promise.all(agendaSlots(now, immediate).map(at =>
+    send("meet-attendance", { id: "agenda", at }, {
+      delaySeconds: Math.ceil((at - now) / 1000), retentionSeconds: 3600,
+      idempotencyKey: "calendar-" + at,
+    })
+  ));
 }
 
 const day = 86400000;
@@ -55,7 +66,7 @@ export async function scheduleMeet(id?: string, nearOnly = false) {
   if (process.env.VERCEL_ENV !== "production") return;
   const s = await readState();
   if (!s.meetToken) return;
-  const now = Date.now();
+  const now = Date.now(), { send } = producer();
   for (const m of s.meetings) {
     if (id && m.id !== id) continue;
     const at = nextCheck(m, now);

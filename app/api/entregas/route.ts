@@ -21,6 +21,11 @@ export async function GET(r: Request) {
     r.headers.get("authorization") !== "Bearer " + process.env.CRON_SECRET
   )
     return new Response(null, { status: 401 });
+  // Restore the calendar independently of reminders, retention and grading.
+  if (new URL(r.url).searchParams.get("agenda") === "resume") {
+    await resumeAgenda();
+    return new Response(null, { status: 204 });
+  }
   const state = await freshState();
   if (new URL(r.url).searchParams.get("check") === "1") {
     const people = Object.values(state.users).filter(
