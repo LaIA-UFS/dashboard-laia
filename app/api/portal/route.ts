@@ -2,7 +2,7 @@ import { canRecordAttendance } from "@/lib/portal/model";
 import { fileTicket, verifyTicket } from "@/lib/portal/download";
 import { verifyOrigin, readForm } from "@/lib/portal/request";
 import { syncSheet } from "@/lib/portal/sheet";
-import { scheduleMeet } from "@/lib/portal/meet-queue";
+import { scheduleMeet, resumeAgenda } from "@/lib/portal/meet-queue";
 import { reconcile } from "@/lib/portal/meet";
 export const maxDuration = 120;
 import { after } from "next/server";
@@ -89,6 +89,10 @@ export async function GET(request: Request) {
       state.jobs?.some((j) => j.status === "pending" && j.next <= Date.now())
     )
       after(dispatch);
+    if (!session.trial && state.meetToken && (section === "frequencia" || section === "calendario") &&
+        canRecordAttendance(session.user) && session.user.role === "EXECUTIVE" &&
+        Date.now() - (state.googleAgenda?.last || 0) > 300000 && (state.googleAgenda?.lease || 0) <= Date.now())
+      after(resumeAgenda);
     const etag = '"' + state.rev + "-" + session.user.id + "-" + section + '"';
     const headers = {
       "Cache-Control": "private, no-store",

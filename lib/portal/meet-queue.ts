@@ -1,16 +1,41 @@
 import { syncAgenda } from "./agenda-sync.ts";
 import { send } from "@vercel/queue";
-import { readState } from "./store.ts";
+import { readState, transact } from "./store.ts";
 import { startOf, endOf } from "./attendance.ts";
-import { reconcile } from "./meet.ts";
+import { calendarScope, settingsScope } from "./google-agenda.ts";
+import { reconcile, refreshGrant, scope } from "./meet.ts";
 import { syncSheet } from "./sheet.ts";
 import { dispatch } from "./dispatch.ts";
 import type { Meeting } from "./model.ts";
 
+// Upgrade an existing institutional connection only when Google confirms the grants.
+let lastProbe = 0;
+export async function resumeAgenda() {
+  if (process.env.VERCEL_ENV !== "production") return;
+  await recoverAgendaGrant();
+  await scheduleAgenda(true);
+}
+export async function recoverAgendaGrant() {
+  const { meetToken, googleAgenda } = await readState();
+  if (!meetToken) return;
+  if (!googleAgenda?.settings && Date.now() - lastProbe > 300000) {
+    lastProbe = Date.now();
+    const grant = await refreshGrant(meetToken).catch(() => undefined);
+    const scopes = new Set(grant?.scope?.split(" "));
+    if (scopes.has(scope) && scopes.has(calendarScope)) {
+      await transact(s => {
+        if (s.meetToken !== meetToken) return;
+        s.googleAgenda ??= { since: Date.now(), settings: false };
+        if (scopes.has(settingsScope)) s.googleAgenda.settings = true;
+      });
+    }
+  }
+}
+
 // A single chain per time slot. The daily jobs restart it after an outage.
 export async function scheduleAgenda(immediate = false) {
   if (process.env.VERCEL_ENV !== "production" || !(await readState()).googleAgenda) return;
-  const now = Date.now(), interval = 3 * 60000;
+  const now = Date.now(), interval = 60000;
   const at = immediate ? now : (Math.floor(now / interval) + 1) * interval;
   await send("meet-attendance", { id: "agenda", at }, {
     delaySeconds: Math.ceil((at - now) / 1000), retentionSeconds: 3600,
@@ -26,7 +51,7 @@ export function nextCheck(m: Meeting, now: number) {
   return at;
 }
 
-export async function scheduleMeet(id?: string) {
+export async function scheduleMeet(id?: string, nearOnly = false) {
   if (process.env.VERCEL_ENV !== "production") return;
   const s = await readState();
   if (!s.meetToken) return;
@@ -34,7 +59,7 @@ export async function scheduleMeet(id?: string) {
   for (const m of s.meetings) {
     if (id && m.id !== id) continue;
     const at = nextCheck(m, now);
-    if (at === undefined) continue;
+    if (at === undefined || (nearOnly && at > now + 120000)) continue;
     await send(
       "meet-attendance",
       { id: m.id, at },
@@ -53,7 +78,7 @@ export async function processMeeting({ id, at }: { id: string; at: number }) {
     if (!(await readState()).googleAgenda) return;
     await scheduleAgenda();
     await syncAgenda();
-    await scheduleMeet();
+    await scheduleMeet(undefined, true);
     return;
   }
   const m = (await readState()).meetings.find((x) => x.id === id);

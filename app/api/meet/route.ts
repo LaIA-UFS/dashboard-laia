@@ -134,7 +134,7 @@ export async function POST(req: NextRequest) {
             ].join(" ")
           : ""),
       access_type: institution ? "offline" : "online",
-      prompt: institution ? "consent select_account" : "select_account",
+      ...(institution ? { login_hint: "laia@dcomp.ufs.br", prompt: "consent" } : { prompt: "select_account" }),
       state,
       code_challenge_method: "S256",
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
@@ -216,9 +216,9 @@ export async function GET(req: NextRequest) {
             token.scope?.split(" ").includes(scope),
         );
         const grants = new Set(token.scope?.split(" "));
-        if (s.googleAgenda && !grants.has(calendarScope)) throw new Problem();
+        if (!grants.has(calendarScope) || (s.googleAgenda?.settings && !grants.has(settingsScope))) throw new Problem();
         if (s.sheetAccess && !auditScopes.every(x => grants.has(x))) throw new Problem();
-        if (grants.has(calendarScope)) s.googleAgenda = {
+        s.googleAgenda = {
           since: s.googleAgenda?.since ?? Date.now(), settings: grants.has(settingsScope),
         };
         s.sheetAccess =
@@ -251,7 +251,7 @@ export async function GET(req: NextRequest) {
           : "Conta Google verificada",
       );
     });
-    if (institution) { after(syncSheet); after(() => scheduleMeet()); after(() => scheduleAgenda(true)); }
+    if (institution) { after(() => scheduleAgenda(true)); after(() => scheduleMeet()); after(syncSheet); }
     dest += "?google=ok";
   } catch {
     dest += "?google=erro";
