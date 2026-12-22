@@ -1,3 +1,4 @@
+import { cloudTranscript } from "./recall.ts";
 import { readTranscript } from "./google-artifacts.ts";
 import { attendanceList, excerpts, minutesPdf } from "./minutes.ts";
 import { deliver } from "./mail.ts";
@@ -21,10 +22,12 @@ export async function sendMinutes(id: string, source: { sid: string; lines: stri
     return m;
   });
   if (!job) return false;
-  let sent = false, preliminary = false, status = job.attendanceSent ? "Presenças enviadas · aguardando transcrição" : "Aguardando transcrição do Meet";
+  let sent = false, preliminary = false, status = job.attendanceSent ? "Presenças enviadas · aguardando transcrição" : "Aguardando transcrição";
   try {
-    const lines = "lines" in source ? source.lines :
+    let lines = "lines" in source ? source.lines :
       await readTranscript(job.sample!.conference, source.token, AbortSignal.timeout(30000)).catch(() => []);
+    if ("token" in source && !excerpts(lines).length)
+      lines = await cloudTranscript(job).catch(() => []);
     preliminary = !excerpts(lines).length;
     if (preliminary && ("lines" in source || job.attendanceSent || !job.sample?.participants.length)) return false;
     const pdf = await minutesPdf(job, lines, preliminary);
@@ -35,7 +38,7 @@ export async function sendMinutes(id: string, source: { sid: string; lines: stri
     const title = preliminary ? "Presenças e minuta preliminar" : "Minuta de ata e presenças";
     await deliver(institution, "[LaIA] " + title + " — " + job.title + " — " + job.date,
       attendanceList(job) + "\n\n" + (preliminary
-        ? "O PDF registra os horários e a chamada. Se o Meet disponibilizar a transcrição nos próximos três dias, enviaremos a minuta atualizada."
+        ? "O PDF registra os horários e a chamada. Se a transcrição ficar disponível nos próximos três dias, enviaremos a minuta atualizada."
         : "Segue a minuta em PDF para conferência da Secretaria Geral antes da assinatura."),
       "Conferir chamada", "/frequencia", (preliminary ? "presenca-" : "ata-") + id,
       { filename: "Ata_Reuniao_" + job.date.split("-").reverse().join("_") + ".pdf", content: pdf });

@@ -1,3 +1,4 @@
+import { eligibleRoom, joinActiveRoom } from "./recall.ts";
 import { readState, transact } from "./store.ts";
 import { accessToken } from "./meet.ts";
 import { day, importAgenda } from "./google-agenda.ts";
@@ -35,6 +36,9 @@ export async function syncAgenda() {
     if (snapshot.meetToken !== job.secret) return;
     const meetings = snapshot.meetings.filter(m => m.googleEvent && !m.cancelled && m.link)
       .sort((a,b) => startOf(a)-startOf(b));
+    if (snapshot.recallKey && !error) {
+      await Promise.allSettled(meetings.filter(m=>eligibleRoom(m,now)).map(m=>joinActiveRoom(m,token,signal)));
+    }
     const setup = meetings.filter(m => m.nativeMeet && !m.sample && endOf(m)>now &&
       m.transcription !== "enabled" && (m.setupNext || 0) <= now).slice(0,5);
     if (job.settings && !error) for (const m of setup) {

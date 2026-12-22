@@ -261,6 +261,8 @@ export type Job = {
   absenceWarning?: boolean;
 };
 export interface State {
+  recallKey?: string;
+  recallJobs?: Record<string, { meeting: string; at: number; bot?: string }>;
   meetLinks?: Record<string,string>;
   meetToken?: string;
   googleAgenda?: { worker?: string; since: number; settings: boolean; last?: number; error?: string; lease?: number };
@@ -291,6 +293,7 @@ export interface State {
   countExcused: boolean;
 }
 export interface View {
+  cloudMinutes?: boolean;
   rules?: Rules;
   meetConnected?: boolean;
   googleAgenda?: State["googleAgenda"];

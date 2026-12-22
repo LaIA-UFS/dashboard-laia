@@ -78,6 +78,11 @@ export function importAgenda(s: State, events: Event[], now: number, min: number
       monitor: true, kind: "Seleção", minimum: (s.rules ?? defaults).minimum,
       sync: link ? "Aguardando coleta" : "Sem Meet · chamada manual", records,
     };
+    if (same && old) {
+      meeting.transcription = old.transcription;
+      meeting.setupNext = old.setupNext;
+      meeting.minutesStatus = old.minutesStatus;
+    }
     if (old) s.meetings[s.meetings.indexOf(old)] = meeting;
     else s.meetings.unshift(meeting);
     changed++;
