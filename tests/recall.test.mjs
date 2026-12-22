@@ -105,3 +105,18 @@ test("Attendee tem prioridade, não duplica o bot e informa bloqueio de login",a
   assert.match((await readState()).meetings[0].minutesStatus,/exige login/);
   assert.equal(attempts,1);
 });
+
+test("Validação do Modal preserva o código HTTP sem expor a resposta ou o segredo", async t=>{
+  const {validateAttendee}=await import("../lib/portal/attendee.ts");
+  const input={key:"test",secret:"private"};
+  let status=401;
+  t.mock.method(globalThis,"fetch",async(url,init)=>{
+    assert.deepEqual(JSON.parse(init.body),{action:"health"});
+    assert.equal(init.headers["Modal-Key"],input.key);
+    if(status===200)return Response.json({service:"laia-atas-v1"});
+    return new Response("private",{status});
+  });
+  await assert.rejects(validateAttendee(input),{message:"Modal HTTP 401"});
+  status=200;
+  await validateAttendee(input);
+});

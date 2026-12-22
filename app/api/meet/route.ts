@@ -1,4 +1,4 @@
-import { validateAttendee } from "@/lib/portal/attendee";
+import { ModalStatus, validateAttendee } from "@/lib/portal/attendee";
 import { validateRecall } from "@/lib/portal/recall";
 import { canRecordAttendance, type Person } from "@/lib/portal/model";
 import { calendarScope, settingsScope } from "@/lib/portal/google-agenda";
@@ -39,8 +39,14 @@ export async function POST(req: NextRequest) {
     if (req.nextUrl.searchParams.has("attendee")) {
       check(canConfigureMeet(session.user) && session.state.googleAgenda && !session.state.attendeeKey);
       const field = z.string().trim().regex(/^[a-zA-Z0-9_.-]{12,256}$/);
-      const input = z.object({ key:field, secret:field }).parse(await readJson(req));
-      await validateAttendee(input);
+      const parsed = z.object({ key:field, secret:field }).safeParse(await readJson(req));
+      if (!parsed.success) return Response.json({message:"Formato da chave inválido"},{status:400});
+      const input = parsed.data;
+      try {
+        await validateAttendee(input);
+      } catch (err) {
+        return Response.json({message:err instanceof ModalStatus ? err.message : "Falha na conexão"},{status:502});
+      }
       const sealed = await sealData(input, { password: process.env.SESSION_SECRET!, ttl: 0 });
       await transact(s => {
         const user = current(s, session.sid);
