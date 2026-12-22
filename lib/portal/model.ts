@@ -263,7 +263,7 @@ export type Job = {
 export interface State {
   meetLinks?: Record<string,string>;
   meetToken?: string;
-  googleAgenda?: { since: number; settings: boolean; last?: number; error?: string; lease?: number };
+  googleAgenda?: { worker?: string; since: number; settings: boolean; last?: number; error?: string; lease?: number };
   sheetLease?: number;
   sheetPending?: boolean;
   sheetAccess?: boolean;
