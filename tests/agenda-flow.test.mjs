@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sealData } from "iron-session";
-import { recoverAgendaGrant } from "../lib/portal/meet-queue.ts";
+import { agendaSlots, recoverAgendaGrant } from "../lib/portal/meet-queue.ts";
 import { calendarScope, settingsScope, institution } from "../lib/portal/google-agenda.ts";
 import { readState, transact } from "../lib/portal/store.ts";
 import { reconcile, scope } from "../lib/portal/meet.ts";
@@ -10,6 +10,15 @@ import { syncAgenda } from "../lib/portal/agenda-sync.ts";
 for (const key of Object.keys(process.env)) if (/^(UPSTASH|KV_|VERCEL)/.test(key)) delete process.env[key];
 Object.assign(process.env, {LAIA_DB_PATH:":memory:", SESSION_SECRET:"test".repeat(12),
   GOOGLE_CLIENT_ID:"test", GOOGLE_CLIENT_SECRET:"test", GOOGLE_REFRESH_TOKEN:"test"});
+
+test("Retomada cobre a fila anterior e converge para um envio por minuto",()=>{
+  const now = 181000;
+  const slots = agendaSlots(now,true);
+  assert.deepEqual(slots,[now,240000,300000,360000,420000]);
+  for (const at of slots.slice(0,-1))
+    assert.deepEqual(agendaSlots(at+900,false), [slots[slots.indexOf(at)+1]]);
+  assert.deepEqual(agendaSlots(420000,false),[480000]);
+});
 
 test("Recupera autorização existente, importa, prepara sala, coleta e envia uma única ata",async t=>{
   const now=Date.now(), iso=delta=>new Date(now+delta).toISOString();
