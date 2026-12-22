@@ -58,7 +58,8 @@ export async function sendMinutes(id: string, source: { sid: string; lines: stri
       if (sent && !preliminary) m.minutesSent = Date.now();
       else if (age >= 2 * day) { m.minutesNext = now + 3600000; status = "Minuta pendente · envie a transcrição para revisão"; }
       else m.minutesNext = now + (age < 3600000 ? 60000 : 1800000);
-      m.minutesStatus = status;
+      m.minutesStatus = m.transcriptionError && !m.minutesSent && m.attendanceSent
+        ? "Presenças enviadas · " + m.transcriptionError : status;
     });
   }
 }

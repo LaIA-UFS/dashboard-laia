@@ -227,6 +227,8 @@ function suggestMember(label: string, m: Meeting, people: Person[]) {
   return candidates.length === 1 ? candidates[0].id : "";
 }
 export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
+  const [attendee, configure] = useState(false);
+  useEffect(() => configure(new URLSearchParams(location.search).has("attendee")), []);
   const [setup, showSetup] = useState(false);
   const [feedback, report] = useState("");
   useEffect(() => showSetup(new URLSearchParams(location.search).has("recall")), []);
@@ -240,6 +242,26 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
     <>
       <section className="box">
         <h2>Agenda e Meet</h2>
+        {attendee && !v.attendeeActive && v.me.role === "EXECUTIVE" && (
+          <form onSubmit={async e => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const data = Object.fromEntries(new FormData(form));
+            form.reset();
+            report("Validando…");
+            const response = await fetch("/api/meet?attendee", {
+              method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)
+            }).catch(() => null);
+            if (response?.ok) location.replace("/frequencia?agenda=1");
+            else report("Falha na validação do serviço de transcrição.");
+          }}>
+            <label>Modal Key<input name="key" type="password" required autoComplete="off" /></label>
+            <label>Modal Secret<input name="secret" type="password" required autoComplete="off" /></label>
+            <button type="submit">Salvar Attendee</button>
+            <p role="status">{feedback}</p>
+          </form>
+        )}
+        {v.attendeeActive && <small>Attendee · Whisper</small>}
         {setup && !v.cloudMinutes && v.me.role === "EXECUTIVE" && (
           <form onSubmit={async e => {
             e.preventDefault();

@@ -36,7 +36,7 @@ export async function syncAgenda() {
     if (snapshot.meetToken !== job.secret) return;
     const meetings = snapshot.meetings.filter(m => m.googleEvent && !m.cancelled && m.link)
       .sort((a,b) => startOf(a)-startOf(b));
-    if (snapshot.recallKey && !error) {
+    if ((snapshot.attendeeKey || snapshot.recallKey) && !error) {
       await Promise.allSettled(meetings.filter(m=>eligibleRoom(m,now)).map(m=>joinActiveRoom(m,token,signal)));
     }
     const setup = meetings.filter(m => m.nativeMeet && !m.sample && endOf(m)>now &&

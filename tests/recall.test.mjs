@@ -74,3 +74,34 @@ test("Sala ativa sem depender de quem entrou, um bot, aviso, PDF único e sem fa
   assert.ok(s.meetings[0].minutesSent);
   assert.ok(!JSON.stringify(s).includes(text));
 });
+
+test("Attendee tem prioridade, não duplica o bot e informa bloqueio de login",async t=>{
+  const conference="conferenceRecords/second";
+  const key=await sealData({key:"local",secret:"credential"},{password:process.env.SESSION_SECRET,ttl:0});
+  await transact(s=>{
+    s.attendeeKey=key;
+    s.meetings=[{...m,minutesSent:undefined,sample:undefined}];
+    s.meetToken="secret";s.googleAgenda={since:now-3600000,settings:false};
+  });
+  let attempts=0,status="pending";
+  t.mock.method(globalThis,"fetch",async(url,req)=>{
+    if(url.includes("/v2/spaces/"))return Response.json({meetingCode:"abc-defg-hij",activeConference:{conferenceRecord:conference}});
+    assert.equal(url,"https://laia--laia-atas-gateway.us-east.modal.run");
+    assert.equal(req.headers["Modal-Secret"],"credential");
+    assert.equal(req.redirect,"error");
+    const body=JSON.parse(req.body);
+    if(body.link){attempts++;assert.equal(body.link,m.link);return Response.json({id:"fc-123456789"});}
+    assert.equal(body.id,"fc-123456789");
+    return Response.json({status,lines:["O projeto de extensão foi aprovado pela diretoria."]});
+  });
+  const join=()=>joinActiveRoom(m,"access",AbortSignal.timeout(5000));
+  await Promise.all([join(),join()]);
+  const meeting={...m,sample:{conference}};
+  assert.deepEqual(await cloudTranscript(meeting),[]);
+  status="done";
+  assert.equal((await cloudTranscript(meeting)).length,1);
+  status="login_required";
+  await join();
+  assert.match((await readState()).meetings[0].minutesStatus,/exige login/);
+  assert.equal(attempts,1);
+});

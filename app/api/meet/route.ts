@@ -1,3 +1,4 @@
+import { validateAttendee } from "@/lib/portal/attendee";
 import { validateRecall } from "@/lib/portal/recall";
 import { canRecordAttendance, type Person } from "@/lib/portal/model";
 import { calendarScope, settingsScope } from "@/lib/portal/google-agenda";
@@ -35,6 +36,21 @@ export async function POST(req: NextRequest) {
     const session = await getSession();
     check(session && !session.trial);
     const institution = req.nextUrl.searchParams.has("institution");
+    if (req.nextUrl.searchParams.has("attendee")) {
+      check(canConfigureMeet(session.user) && session.state.googleAgenda && !session.state.attendeeKey);
+      const field = z.string().trim().regex(/^[a-zA-Z0-9_.-]{12,256}$/);
+      const input = z.object({ key:field, secret:field }).parse(await readJson(req));
+      await validateAttendee(input);
+      const sealed = await sealData(input, { password: process.env.SESSION_SECRET!, ttl: 0 });
+      await transact(s => {
+        const user = current(s, session.sid);
+        check(canConfigureMeet(user) && s.googleAgenda && !s.attendeeKey);
+        s.attendeeKey = sealed;
+        audit(s, user.id, user.id, "Attendee e Whisper configurados");
+      });
+      after(resumeAgenda);
+      return Response.json({ok:true});
+    }
     if (req.nextUrl.searchParams.has("recall")) {
       check(canConfigureMeet(session.user) && session.state.googleAgenda && !session.state.recallKey);
       const { key } = z.object({ key: z.string().trim().regex(/^[a-zA-Z0-9_.-]{16,256}$/) }).parse(await readJson(req));
@@ -114,6 +130,7 @@ export async function POST(req: NextRequest) {
         const u = current(s, session.sid);
         if (institution) {
           check(canConfigureMeet(u));
+          delete s.attendeeKey;
           delete s.recallKey;
           delete s.meetToken;
           delete s.googleAgenda;

@@ -150,6 +150,7 @@ export interface Meeting {
   minutesLease?: number;
   minutesNext?: number;
   minutesStatus?: string;
+  transcriptionError?: string;
   eventId?: string;
   resolved?: Record<string,string>;
   end?: string;
@@ -261,8 +262,9 @@ export type Job = {
   absenceWarning?: boolean;
 };
 export interface State {
+  attendeeKey?: string;
   recallKey?: string;
-  recallJobs?: Record<string, { meeting: string; at: number; bot?: string }>;
+  recallJobs?: Record<string, { meeting: string; at: number; provider?: 'attendee'; bot?: string }>;
   meetLinks?: Record<string,string>;
   meetToken?: string;
   googleAgenda?: { worker?: string; since: number; settings: boolean; last?: number; error?: string; lease?: number };
@@ -293,6 +295,7 @@ export interface State {
   countExcused: boolean;
 }
 export interface View {
+  attendeeActive?: boolean;
   cloudMinutes?: boolean;
   rules?: Rules;
   meetConnected?: boolean;

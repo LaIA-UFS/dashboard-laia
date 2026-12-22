@@ -1,3 +1,4 @@
+import { launchAttendee, attendeeResult } from "./attendee.ts";
 import { unsealData } from "iron-session";
 import { z } from "zod";
 import { startOf, endOf } from "./attendance.ts";
@@ -36,21 +37,53 @@ export async function joinActiveRoom(m: Meeting, token: string, signal: AbortSig
   const space = await res.json();
   const conference = space.activeConference?.conferenceRecord;
   if (space.meetingCode !== code || typeof conference !== "string" || !/^conferenceRecords\/[\w-]+$/.test(conference)) return;
+  const state = await readState();
+  const prior = state.recallJobs?.[conference];
+  if (prior) {
+    if (prior.meeting !== m.id || !prior.bot || m.transcriptionError) return;
+    let error = "";
+    if (prior.provider === "attendee" && state.attendeeKey) {
+      const {status} = await attendeeResult(state.attendeeKey,prior.bot);
+      if (status === "login_required") error = "Meet exige login do transcritor";
+      if (status === "denied") error = "Entrada ou transcrição recusada";
+      if (status === "unavailable" || status === "empty") error = "Sem áudio transcrito";
+    } else if (!prior.provider && state.recallKey) {
+      const response = await fetch(api+z.uuid().parse(prior.bot)+"/", {
+        ...options,signal,headers:headers(await keyOf(state.recallKey))
+      });
+      if (!response.ok) return;
+      const result = await response.json();
+      const last = result.status_changes?.at(-1);
+      if (last?.code === "fatal") error = /signed.in|login.required/i.test(String(last.message)+" "+String(last.sub_code))
+        ? "Meet exige login do transcritor" : "Transcritor não conseguiu entrar";
+    }
+    if (error) await transact(s=>{
+      const live=s.meetings.find(x=>x.id===m.id && x.link===m.link);
+      if (live && !live.minutesSent && !live.minutesLease && s.recallJobs?.[conference]?.bot===prior.bot)
+        live.minutesStatus = live.transcriptionError = error;
+    });
+    return;
+  }
   const sealed = await transact(s => {
     const live = s.meetings.find(x=>x.id===m.id);
-    if (!s.recallKey || !s.googleAgenda || !s.meetToken || !live || !eligibleRoom(live,Date.now()) ||
+    if ((!s.attendeeKey && !s.recallKey) || !s.googleAgenda || !s.meetToken || !live || !eligibleRoom(live,Date.now()) ||
         live.link !== m.link || s.recallJobs?.[conference] ||
         s.meetings.some(x=>x.id!==m.id && x.link===m.link && eligibleRoom(x,now) && startOf(x)<startOf(m))) return;
     s.recallJobs ??= {};
-    s.recallJobs[conference] = { meeting:m.id, at:now };
+    s.recallJobs[conference] = { meeting:m.id, at:now, provider:s.attendeeKey ? 'attendee' : undefined };
+    delete live.transcriptionError;
     live.minutesStatus = "Solicitando transcrição em nuvem";
-    return s.recallKey;
+    return {attendee:s.attendeeKey, recall:s.recallKey};
   });
   if (!sealed) return;
   let bot: string | undefined, retry = false;
   try {
+    if (sealed.attendee) {
+      bot = await launchAttendee(sealed.attendee,m.link!);
+      return;
+    }
     const response = await fetch(api, {
-      ...options, method:"POST", headers:headers(await keyOf(sealed)), signal:AbortSignal.timeout(12000),
+      ...options, method:"POST", headers:headers(await keyOf(sealed.recall!)), signal:AbortSignal.timeout(12000),
       body:JSON.stringify({
         meeting_url:m.link, bot_name:botName,
         automatic_leave:{waiting_room_timeout:300},
@@ -81,10 +114,12 @@ export function removeAssistant(s:State, m:Meeting, sample:NonNullable<Meeting["
 }
 const segments = z.array(z.object({words:z.array(z.object({text:z.string()}))}));
 export async function cloudTranscript(m:Meeting) {
-  if (!m.sample) return [];
+  if (!m.sample || m.transcriptionError) return [];
   const s = await readState();
   const job = s.recallJobs?.[m.sample.conference];
-  if (!s.recallKey || !job?.bot || job.meeting!==m.id) return [];
+  if (!job?.bot || job.meeting!==m.id) return [];
+  if (job.provider==="attendee") return s.attendeeKey ? (await attendeeResult(s.attendeeKey,job.bot)).lines : [];
+  if (!s.recallKey) return [];
   const signal = AbortSignal.timeout(15000);
   const res = await fetch(api+z.uuid().parse(job.bot)+"/",{...options,signal,headers:headers(await keyOf(s.recallKey))});
   if (!res.ok) return [];
