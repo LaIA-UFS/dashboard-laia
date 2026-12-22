@@ -2,7 +2,7 @@ import { LocalMinutes } from "./local-minutes";
 import { AttendanceCharts } from "./attendance-charts";
 import { Overview, RecordTitle } from "./frequency-tools";
 import { GoogleResult } from "./google-result";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   defaults,
   stats,
@@ -230,6 +230,11 @@ function suggestMember(label: string, m: Meeting, people: Person[]) {
 export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
   const rules = v.rules ?? defaults;
   const [message, setMessage] = useState("");
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
   async function probe(f: FormData) {
     setMessage("Consultando…");
     try {
@@ -257,7 +262,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
           (!v.meetConnected || !v.googleAgenda ? "Conexão pendente" :
             !v.googleAgenda.settings ? "Agenda conectada · falta permissão para atas" :
             !v.googleAgenda.last ? "Sincronizando…" :
-            (Date.now() - v.googleAgenda.last > 300000 ? "Última leitura · " : "Sincronizado · ") + when(v.googleAgenda.last))}</p>
+            (now - v.googleAgenda.last > 300000 ? "Última leitura · " : "Sincronizado · ") + when(v.googleAgenda.last))}</p>
         {v.me.role === "EXECUTIVE" && !v.me.trial && !v.googleAgenda?.settings && (
           <form method="post" action="/api/meet?institution">
             <button className="primary">Conectar Agenda e Meet</button>
@@ -375,7 +380,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
                   {m.time} – {m.end?.replace("T", " ")} · {m.kind} {m.team}
                 </p>
                 {!m.cancelled && !m.minutesSent && !v.me.trial &&
-                  (m.sample || (m.end && Date.parse(m.end + ":00-03:00") <= Date.now())) &&
+                  (m.sample || (m.end && Date.parse(m.end + ":00-03:00") <= now)) &&
                   <LocalMinutes key={m.id} id={m.id} viewer={v.me.id} />}
                 {m.googleEvent && !m.cancelled && (
                   <section>
