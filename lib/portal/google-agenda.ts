@@ -82,6 +82,7 @@ export function importAgenda(s: State, events: Event[], now: number, min: number
       meeting.transcription = old.transcription;
       meeting.setupNext = old.setupNext;
       meeting.minutesStatus = old.minutesStatus;
+      meeting.transcriptionError = old.transcriptionError;
     }
     if (old) s.meetings[s.meetings.indexOf(old)] = meeting;
     else s.meetings.unshift(meeting);
