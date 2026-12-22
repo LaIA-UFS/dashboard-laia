@@ -1,3 +1,4 @@
+import { removeAssistant } from "./recall.ts";
 import { unsealData } from "iron-session";
 import { z } from "zod";
 import { readState, transact } from "./store.ts";
@@ -193,7 +194,9 @@ export async function reconcile(id?: string, live = false) {
           s.meetToken !== job.secret
         )
           return;
-        applySample(s, m, sample, Date.now());
+        const filtered = {...sample};
+        removeAssistant(s,m,filtered);
+        applySample(s, m, filtered, Date.now());
         m.checked = Date.now();
         delete m.lease;
       });

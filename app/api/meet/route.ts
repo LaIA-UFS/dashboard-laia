@@ -1,3 +1,4 @@
+import { validateRecall } from "@/lib/portal/recall";
 import { canRecordAttendance, type Person } from "@/lib/portal/model";
 import { calendarScope, settingsScope } from "@/lib/portal/google-agenda";
 import { scheduleMeet, scheduleAgenda, resumeAgenda } from "@/lib/portal/meet-queue";
@@ -34,6 +35,20 @@ export async function POST(req: NextRequest) {
     const session = await getSession();
     check(session && !session.trial);
     const institution = req.nextUrl.searchParams.has("institution");
+    if (req.nextUrl.searchParams.has("recall")) {
+      check(canConfigureMeet(session.user) && session.state.googleAgenda && !session.state.recallKey);
+      const { key } = z.object({ key: z.string().trim().regex(/^[a-zA-Z0-9_.-]{16,256}$/) }).parse(await readJson(req));
+      await validateRecall(key);
+      const sealed = await sealData({ recall: key }, { password: process.env.SESSION_SECRET!, ttl: 0 });
+      await transact(s => {
+        const user = current(s, session.sid);
+        check(canConfigureMeet(user) && s.googleAgenda && !s.recallKey);
+        s.recallKey = sealed;
+        audit(s, user.id, user.id, "Transcrição em nuvem configurada");
+      });
+      after(resumeAgenda);
+      return Response.json({ok:true});
+    }
     if (req.nextUrl.searchParams.has("check")) {
       check(canConfigureMeet(session.user));
       const input = z
@@ -99,6 +114,7 @@ export async function POST(req: NextRequest) {
         const u = current(s, session.sid);
         if (institution) {
           check(canConfigureMeet(u));
+          delete s.recallKey;
           delete s.meetToken;
           delete s.googleAgenda;
           delete s.sheetAccess;

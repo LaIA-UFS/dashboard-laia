@@ -227,6 +227,9 @@ function suggestMember(label: string, m: Meeting, people: Person[]) {
   return candidates.length === 1 ? candidates[0].id : "";
 }
 export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
+  const [setup, showSetup] = useState(false);
+  const [feedback, report] = useState("");
+  useEffect(() => showSetup(new URLSearchParams(location.search).has("recall")), []);
   const rules = v.rules ?? defaults;
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -237,9 +240,30 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
     <>
       <section className="box">
         <h2>Agenda e Meet</h2>
+        {setup && !v.cloudMinutes && v.me.role === "EXECUTIVE" && (
+          <form onSubmit={async e => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const key = new FormData(form).get("key");
+            form.reset();
+            report("Validando…");
+            const response = await fetch("/api/meet?recall", {
+              method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({key})
+            }).catch(() => null);
+            if (response?.ok) location.replace("/frequencia?agenda=1");
+            else report("Falha ao validar a chave. Confira a região e o acesso da presidência.");
+          }}>
+            <label>Chave do Recall.ai (US West 2)
+              <input type="password" name="key" autoComplete="off" required />
+            </label>
+            <label><input type="checkbox" required /> Conta gratuita sem cartão ou recarga automática</label>
+            <button type="submit">Salvar chave</button>
+            <p role="status">{feedback}</p>
+          </form>
+        )}
         <p role="status">{v.googleAgenda?.error ||
           (!v.meetConnected || !v.googleAgenda ? "Conexão pendente" :
-            !v.googleAgenda.settings ? "Agenda conectada · falta permissão para atas" :
+            !v.googleAgenda.settings && !v.cloudMinutes ? "Agenda conectada · falta permissão para atas" :
             !v.googleAgenda.last ? "Sincronizando…" :
             (now - v.googleAgenda.last > 300000 ? "Última leitura · " : "Sincronizado · ") + when(v.googleAgenda.last))}</p>
         {v.sheetAccess && v.sheetResult && !v.sheetResult.ok && (
@@ -305,6 +329,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
                     <strong>Google Agenda</strong>
                     {!!m.unmatched && <p>{m.unmatched} convite(s) sem vínculo único no cadastro.</p>}
                     <p>{m.minutesStatus || (m.transcription === "enabled" ? "Transcrição automática ativada" :
+                      v.cloudMinutes && m.nativeMeet ? "Transcrição em nuvem configurada" :
                       m.transcription === "unavailable" ? "Confira a licença e as permissões de transcrição no Meet" :
                       !m.link ? "Chamada manual · sem link do Meet" :
                       !m.nativeMeet || !v.googleAgenda?.settings ? "Ative a transcrição na sala do Meet" : "Aguardando configuração da sala")}</p>

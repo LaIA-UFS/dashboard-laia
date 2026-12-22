@@ -5,6 +5,8 @@ const day = 86400000;
 // Only transient records. Attendance, audit, assignments and warning markers
 // are institutional records and are deliberately outside this cleanup.
 export function purgeExpired(s: State, now = Date.now()) {
+  for (const [key, job] of Object.entries(s.recallJobs ?? {}))
+    if (job.at < now - 4 * day) delete s.recallJobs![key];
   for (const [id, session] of Object.entries(s.sessions)) {
     const u = s.users[session.user];
     if (session.expires <= now || !u || u.status !== "ACTIVE" || u.detached || u.pending)
