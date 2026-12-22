@@ -28,6 +28,11 @@ test("Recorrência, fuso do Brasil, atualização, cancelamento e reativação s
   assert.equal(m.end,"2026-12-22T00:00");
   assert.deepEqual(Object.keys(m.records),["a"]);
   assert.equal(m.unmatched,1);
+  assert.equal(calendar(s,s.users.a)[0].id,m.id);
+  assert.equal(calendar(s,s.users.b).length,0);
+  const president = {...s.users.a, id:"chair",role:"EXECUTIVE",position:"Presidente",teams:["Exec"]};
+  assert.equal(calendar(s,president)[0].link,event.hangoutLink);
+  assert.equal(projectView(s,president,"frequencia").meetings[0].id,m.id);
   assert.equal(sync(s),0);
   const next={...event,id:"segunda",start:{dateTime:"2026-12-29T02:00Z"},end:{dateTime:"2026-12-29T03:00Z"}};
   sync(s,[{...event,summary:"Alterada"},next]);

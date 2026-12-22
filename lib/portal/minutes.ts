@@ -32,15 +32,23 @@ export function excerpts(lines: string[]) {
 
 const dateFormat = (ms: number, opts: Intl.DateTimeFormatOptions) =>
   new Date(ms).toLocaleString("pt-BR", { ...opts, timeZone: "America/Maceio" });
-export async function minutesPdf(m: Meeting, lines: string[]) {
+export function attendanceList(m: Meeting) {
+  const present = Object.values(m.records).filter(r => ["Presente","Presença parcial"].includes(r.status) && r.name)
+    .map(r => r.name + (r.status === "Presença parcial" ? " (participação parcial)" : "")).sort((a,b) => a.localeCompare(b,"pt-BR"));
+  const guests = (m.sample?.participants || []).filter(p => !m.resolved?.[p.key])
+    .map(p => p.label.replace(/\s+/g, " ").trim().slice(0,120) || "Sem identificação");
+  const format = new Intl.ListFormat("pt-BR");
+  return (present.length ? "Constam da chamada " + format.format(present) + ". " : "Nenhum membro confirmado na chamada. ") +
+    (guests.length ? "Nomes exibidos no Meet sem vínculo confirmado com membros da Liga: " + format.format(guests) + ". " : "");
+}
+
+export async function minutesPdf(m: Meeting, lines: string[], preliminary = false) {
   const quotes = excerpts(lines);
-  if (!quotes.length) throw Error("Transcrição insuficiente");
+  if (!quotes.length && !(preliminary && m.sample?.participants.length)) throw Error("Transcrição insuficiente");
   const start = m.sample?.start ?? Date.parse(m.date + "T" + m.time + ":00-03:00");
   const end = m.sample?.end ?? Date.parse(m.end + ":00-03:00");
   const date = dateFormat(start, { day: "numeric", month: "long", year: "numeric" });
   const clock = (t: number) => dateFormat(t, {hour: "2-digit", minute: "2-digit"}).replace(":", "h");
-  const present = Object.values(m.records).filter(r => ["Presente","Presença parcial"].includes(r.status) && r.name)
-    .map(r => r.name + (r.status === "Presença parcial" ? " (participação parcial)" : "")).sort((a,b) => a.localeCompare(b,"pt-BR"));
   const pdf = await PDFDocument.create();
   pdf.setTitle("Minuta de ata — " + m.title);
   const bg = await pdf.embedPng(letterhead);
@@ -98,11 +106,12 @@ export async function minutesPdf(m: Meeting, lines: string[]) {
   y -= 24;
   paragraph("Em " + date + ", às " + clock(start) + ", realizou-se a reunião “" + m.title + "” da Liga Acadêmica de Inteligência Artificial" +
     (m.link ? ", por meio do Google Meet" : "") + ". " +
-    (present.length ? "Constam da chamada " + new Intl.ListFormat("pt-BR").format(present) + ". " : "A lista de presenças aguarda conferência. ") +
+    attendanceList(m) +
+    (preliminary ? "A transcrição não estava disponível para esta minuta. As pautas e deliberações aguardam registro." :
     "Registram-se, em ordem cronológica, os seguintes trechos da discussão. " +
-    quotes.map((q,i) => "(" + (i+1) + ") “" + q + "”").join(" ") +
+    quotes.map((q,i) => "(" + (i+1) + ") “" + q + "”").join(" ")) +
     (m.sample ? " A sessão encerrou-se às " + clock(end) + "." : "") +
-    " Esta minuta foi gerada a partir da transcrição e aguarda conferência das deliberações, dos presentes e dos horários pela Secretaria Geral.", 71, true);
+    " Esta minuta aguarda conferência pela Secretaria Geral.", 71, true);
   if (y < 148) page = newPage();
   y -= 40;
   for (const [x,label] of [[175,"Presidência"],[420,"Secretaria Geral"]] as const) {

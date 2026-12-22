@@ -139,16 +139,17 @@ export async function collect(
     participants: participants.sort((a, b) => a.key.localeCompare(b.key)),
   };
 }
-export async function accessToken(secret?: string) {
+export async function refreshGrant(secret?: string) {
   check(secret, "Conecte a conta institucional");
   const { refresh } = await unsealData<{ refresh: string }>(secret, {
     password: process.env.SESSION_SECRET!,
     ttl: 0,
   });
   check(refresh, "Reconecte o Meet");
-  return (
-    await googleToken({ refresh_token: refresh, grant_type: "refresh_token" })
-  ).access_token;
+  return googleToken({ refresh_token: refresh, grant_type: "refresh_token" });
+}
+export async function accessToken(secret?: string) {
+  return (await refreshGrant(secret)).access_token;
 }
 export async function reconcile(id?: string, live = false) {
   const now = Date.now();

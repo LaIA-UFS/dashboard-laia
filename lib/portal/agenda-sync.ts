@@ -49,14 +49,14 @@ export async function syncAgenda() {
         const item = s.meetings.find(x => x.id === m.id && x.link === m.link && !x.cancelled);
         if (!item) return;
         item.transcription = enabled ? "enabled" : "unavailable";
-        item.setupNext = now + 6 * 3600000;
+        item.setupNext = now + (startOf(item) - now < 3600000 ? 5 * 60000 : 3600000);
       });
     }
     const due = meetings.filter(m => m.sample && !m.minutesSent &&
       now - m.sample.end < 3 * day && (m.minutesNext || 0) <= now);
     await Promise.all([
       changed ? syncSheet() : undefined,
-      ...due.slice(0,3).map(m => sendMinutes(m.id, { token, secret: job.secret })),
+      ...due.sort((a,b) => Number(!!a.attendanceSent) - Number(!!b.attendanceSent) || (a.minutesNext || 0) - (b.minutesNext || 0)).slice(0,3).map(m => sendMinutes(m.id, { token, secret: job.secret })),
     ]);
   } catch {
     error = "Falha na sincronização. Verifique a conexão com a conta da LaIA.";

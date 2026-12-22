@@ -145,6 +145,7 @@ export interface Meeting {
   unmatched?: number;
   transcription?: "enabled" | "unavailable";
   setupNext?: number;
+  attendanceSent?: number;
   minutesSent?: number;
   minutesLease?: number;
   minutesNext?: number;

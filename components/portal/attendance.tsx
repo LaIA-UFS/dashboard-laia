@@ -252,38 +252,32 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
     <>
       <section className="box">
         <GoogleResult />
-        <h2>Google Meet · {v.meetConnected ? "Conectado" : "Desconectado"}</h2>
-        <p>O LaIAMAP lê a agenda principal da LaIA a cada três minutos. Reuniões com Meet geram chamada e coleta de presença. Confira as contas sem vínculo em Reuniões e processamento.</p>
-        <h3>Google Agenda e atas</h3>
+        <h2>Agenda e Meet</h2>
         <p role="status">{v.googleAgenda?.error ||
-          (v.googleAgenda?.last ? "Última leitura em " + when(v.googleAgenda.last) :
-            v.googleAgenda ? "Primeira leitura pendente" : "Aguardando autorização da presidência")}</p>
-        <small>Nas salas criadas na agenda da LaIA, o sistema solicita a transcrição automática do Meet. O organizador ou coorganizador precisa entrar pelo navegador com uma licença compatível. O Meet avisa os participantes. A minuta em PDF é enviada somente a laia@dcomp.ufs.br.</small>
-        {v.googleAgenda?.error && v.me.role === "EXECUTIVE" && (
-          <a className="btn" href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com?project=laiamap" target="_blank" rel="noopener noreferrer">Verificar Google Calendar API</a>
-        )}
-        {v.me.role === "EXECUTIVE" && v.meetConnected && !v.me.trial && (
-          <div className="flex flex-wrap gap-2">
-            <form method="post" action="/api/meet?institution">
-              <button className="primary">{v.googleAgenda?.settings ? "Renovar permissões do Google" : "Autorizar Agenda e atas"}</button>
-            </form>
-            {v.googleAgenda && <form method="post" action="/api/meet?institution&agenda">
-              <button className="btn">Atualizar agenda agora</button>
-            </form>}
-          </div>
-        )}
-        {v.me.role === "EXECUTIVE" && !v.me.trial && (
-          <form
-            method="post"
-            action={
-              "/api/meet?institution" + (v.meetConnected ? "&remove" : "")
-            }
-          >
-            <button className="btn">
-              {v.meetConnected ? "Desconectar" : "Autorizar Agenda e atas"}
-            </button>
+          (!v.meetConnected || !v.googleAgenda ? "Conexão pendente" :
+            !v.googleAgenda.settings ? "Agenda conectada · falta permissão para atas" :
+            !v.googleAgenda.last ? "Sincronizando…" :
+            (Date.now() - v.googleAgenda.last > 300000 ? "Última leitura · " : "Sincronizado · ") + when(v.googleAgenda.last))}</p>
+        {v.me.role === "EXECUTIVE" && !v.me.trial && !v.googleAgenda?.settings && (
+          <form method="post" action="/api/meet?institution">
+            <button className="primary">Conectar Agenda e Meet</button>
           </form>
         )}
+        <details>
+          <summary>Configurações</summary>
+          {v.me.role === "EXECUTIVE" && !v.me.trial && v.meetConnected && (
+            <div className="flex flex-wrap gap-2">
+              {v.googleAgenda && <form method="post" action="/api/meet?institution&agenda">
+                <button className="btn">Sincronizar agenda</button>
+              </form>}
+              {v.googleAgenda?.settings && <form method="post" action="/api/meet?institution">
+                <button className="btn">Reconectar</button>
+              </form>}
+              <form method="post" action="/api/meet?institution&remove">
+                <button className="btn">Desconectar</button>
+              </form>
+            </div>
+          )}
         <h3>Planilha de auditoria</h3>
         <p>
           {v.sheetAccess
@@ -292,11 +286,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
               : "Sincronização pendente"
             : "Aguardando autorização da conta institucional"}
         </p>
-        <small>
-          A conexão institucional usa o Meet para ler sessões, o Drive para
-          verificar permissões e o Sheets para atualizar apenas a planilha de
-          assiduidade. Não exportamos anexos, justificativas ou notas.
-        </small>
+
         {v.me.role === "EXECUTIVE" && !v.me.trial && v.meetConnected && (
           <form
             method="post"
@@ -331,6 +321,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
             <p role="status">{message}</p>
           </details>
         )}
+        </details>
         <details>
           <summary>Critérios e alertas</summary>
           <Form
@@ -362,7 +353,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
         </details>
       </section>
       <details className="box">
-        <summary>Reuniões e processamento · {range.length}</summary>
+        <summary>Reuniões · {range.length}</summary>
         <Pages
           items={range}
           render={(m) => {

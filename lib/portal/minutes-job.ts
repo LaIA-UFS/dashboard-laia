@@ -1,5 +1,5 @@
 import { readTranscript } from "./google-artifacts.ts";
-import { minutesPdf } from "./minutes.ts";
+import { attendanceList, excerpts, minutesPdf } from "./minutes.ts";
 import { deliver } from "./mail.ts";
 import { readState, transact } from "./store.ts";
 import { day, institution } from "./google-agenda.ts";
@@ -21,23 +21,26 @@ export async function sendMinutes(id: string, source: { sid: string; lines: stri
     return m;
   });
   if (!job) return false;
-  let sent = false, status = "Aguardando transcrição do Meet";
+  let sent = false, preliminary = false, status = job.attendanceSent ? "Presenças enviadas · aguardando transcrição" : "Aguardando transcrição do Meet";
   try {
     const lines = "lines" in source ? source.lines :
-      await readTranscript(job.sample!.conference, source.token, AbortSignal.timeout(30000));
-    if (!lines.length) return false;
-    const pdf = await minutesPdf(job, lines);
+      await readTranscript(job.sample!.conference, source.token, AbortSignal.timeout(30000)).catch(() => []);
+    preliminary = !excerpts(lines).length;
+    if (preliminary && ("lines" in source || job.attendanceSent || !job.sample?.participants.length)) return false;
+    const pdf = await minutesPdf(job, lines, preliminary);
     const fresh = await readState();
     if ("sid" in source) check(canRecordAttendance(current(fresh, source.sid)));
-    else if (fresh.meetToken !== source.secret) return false;
+    else if (!fresh.googleAgenda || fresh.meetToken !== source.secret) return false;
     if (!fresh.meetings.some(m => m.id === id && !m.cancelled && !m.minutesSent && m.minutesLease === lease)) return false;
-    await deliver(institution, "[LaIA] Minuta de ata · " + job.title + " · " + job.date,
-      "Segue a minuta em PDF para revisão da Secretaria Geral. Confira os trechos selecionados, as deliberações e a lista de presenças antes da assinatura." +
-      (job.unmatched ? " Há convidados sem correspondência no cadastro." : ""),
-      "Conferir chamada", "/frequencia", "ata-" + id,
+    const title = preliminary ? "Presenças e minuta preliminar" : "Minuta de ata e presenças";
+    await deliver(institution, "[LaIA] " + title + " — " + job.title + " — " + job.date,
+      attendanceList(job) + "\n\n" + (preliminary
+        ? "O PDF registra os horários e a chamada. Se o Meet disponibilizar a transcrição nos próximos três dias, enviaremos a minuta atualizada."
+        : "Segue a minuta em PDF para conferência da Secretaria Geral antes da assinatura."),
+      "Conferir chamada", "/frequencia", (preliminary ? "presenca-" : "ata-") + id,
       { filename: "Ata_Reuniao_" + job.date.split("-").reverse().join("_") + ".pdf", content: pdf });
     sent = true;
-    status = "Minuta enviada à LaIA";
+    status = preliminary ? "Presenças enviadas · aguardando transcrição" : "Minuta e presenças enviadas";
     return true;
   } catch {
     status = "Falha ao obter transcrição, gerar ou enviar a minuta";
@@ -48,9 +51,10 @@ export async function sendMinutes(id: string, source: { sid: string; lines: stri
       if (!m || m.minutesLease !== lease) return;
       delete m.minutesLease;
       const age = now - (m.sample?.end ?? endOf(m));
-      if (sent) m.minutesSent = Date.now();
-      else if (age >= 2 * day) { m.minutesNext = now + 2 * day; status = "Minuta pendente · envie a transcrição para revisão"; }
-      else m.minutesNext = now + (age < 3600000 ? 120000 : 3600000);
+      if (sent) m.attendanceSent = Date.now();
+      if (sent && !preliminary) m.minutesSent = Date.now();
+      else if (age >= 2 * day) { m.minutesNext = now + 3600000; status = "Minuta pendente · envie a transcrição para revisão"; }
+      else m.minutesNext = now + (age < 3600000 ? 60000 : 1800000);
       m.minutesStatus = status;
     });
   }

@@ -1,4 +1,4 @@
-import {scheduleMeet, scheduleAgenda} from "@/lib/portal/meet-queue";
+import {scheduleMeet, resumeAgenda} from "@/lib/portal/meet-queue";
 import {syncSheet} from "@/lib/portal/sheet";
 import {reconcile} from "@/lib/portal/meet";
 import { purgeExpired } from "@/lib/portal/retention";
@@ -56,7 +56,7 @@ export async function GET(r: Request) {
       { headers: { "Cache-Control": "private, no-store" } },
     );
   }
-  await scheduleAgenda();
+  await resumeAgenda();
   await reconcile();
   await transact((s) => {
     purgeExpired(s);
