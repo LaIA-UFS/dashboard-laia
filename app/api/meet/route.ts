@@ -1,6 +1,6 @@
 import { canRecordAttendance, type Person } from "@/lib/portal/model";
 import { calendarScope, settingsScope } from "@/lib/portal/google-agenda";
-import { scheduleMeet, scheduleAgenda } from "@/lib/portal/meet-queue";
+import { scheduleMeet, scheduleAgenda, resumeAgenda } from "@/lib/portal/meet-queue";
 import { auditScopes, syncSheet } from "@/lib/portal/sheet";
 import { after } from "next/server";
 import { NextRequest, NextResponse } from "next/server";
@@ -251,7 +251,7 @@ export async function GET(req: NextRequest) {
           : "Conta Google verificada",
       );
     });
-    if (institution) { after(() => scheduleAgenda(true)); after(() => scheduleMeet()); after(syncSheet); }
+    if (institution) { after(resumeAgenda); after(() => scheduleMeet()); after(syncSheet); }
     dest += "?google=ok";
   } catch {
     dest += "?google=erro";

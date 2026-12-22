@@ -1,4 +1,5 @@
 import {scheduleMeet, resumeAgenda} from "@/lib/portal/meet-queue";
+import { syncAgenda } from "@/lib/portal/agenda-sync";
 import {syncSheet} from "@/lib/portal/sheet";
 import {reconcile} from "@/lib/portal/meet";
 import { purgeExpired } from "@/lib/portal/retention";
@@ -24,6 +25,8 @@ export async function GET(r: Request) {
   // Restore the calendar independently of reminders, retention and grading.
   if (new URL(r.url).searchParams.get("agenda") === "resume") {
     await resumeAgenda();
+    await syncAgenda();
+    await scheduleMeet(undefined, true);
     return new Response(null, { status: 204 });
   }
   const state = await freshState();

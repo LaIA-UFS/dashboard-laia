@@ -1,5 +1,5 @@
 import { syncAgenda } from "./agenda-sync.ts";
-import { QueueClient } from "@vercel/queue";
+import { send } from "@vercel/queue";
 import { readState, transact } from "./store.ts";
 import { startOf, endOf } from "./attendance.ts";
 import { calendarScope, settingsScope } from "./google-agenda.ts";
@@ -13,6 +13,10 @@ let lastProbe = 0;
 export async function resumeAgenda() {
   if (process.env.VERCEL_ENV !== "production") return;
   await recoverAgendaGrant();
+  const build = process.env.VERCEL_DEPLOYMENT_ID;
+  if (build) await transact(s => {
+    if (s.googleAgenda) s.googleAgenda.worker = build;
+  });
   await scheduleAgenda(true);
 }
 export async function recoverAgendaGrant() {
@@ -32,11 +36,6 @@ export async function recoverAgendaGrant() {
   }
 }
 
-// A delayed task must reach the live production build, even after a rollout.
-function producer() {
-  return new QueueClient({ deploymentId: null });
-}
-
 export function agendaSlots(now: number, immediate: boolean) {
   const minute = 60000;
   const next = (Math.floor(now / minute) + 1) * minute;
@@ -45,11 +44,11 @@ export function agendaSlots(now: number, immediate: boolean) {
 }
 export async function scheduleAgenda(immediate = false) {
   if (process.env.VERCEL_ENV !== "production" || !(await readState()).googleAgenda) return;
-  const now = Date.now(), { send } = producer();
+  const now = Date.now();
   await Promise.all(agendaSlots(now, immediate).map(at =>
     send("meet-attendance", { id: "agenda", at }, {
       delaySeconds: Math.ceil((at - now) / 1000), retentionSeconds: 3600,
-      idempotencyKey: "calendar-" + at,
+      idempotencyKey: ["agenda", process.env.VERCEL_DEPLOYMENT_ID, at].join("-"),
     })
   ));
 }
@@ -66,7 +65,7 @@ export async function scheduleMeet(id?: string, nearOnly = false) {
   if (process.env.VERCEL_ENV !== "production") return;
   const s = await readState();
   if (!s.meetToken) return;
-  const now = Date.now(), { send } = producer();
+  const now = Date.now();
   for (const m of s.meetings) {
     if (id && m.id !== id) continue;
     const at = nextCheck(m, now);
@@ -86,7 +85,8 @@ export async function scheduleMeet(id?: string, nearOnly = false) {
 export async function processMeeting({ id, at }: { id: string; at: number }) {
   if (process.env.VERCEL_ENV !== "production") return;
   if (id === "agenda") {
-    if (!(await readState()).googleAgenda) return;
+    const agenda = (await readState()).googleAgenda;
+    if (!agenda || (agenda.worker && agenda.worker !== process.env.VERCEL_DEPLOYMENT_ID)) return;
     await scheduleAgenda();
     await syncAgenda();
     await scheduleMeet(undefined, true);

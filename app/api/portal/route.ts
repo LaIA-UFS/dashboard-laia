@@ -91,7 +91,9 @@ export async function GET(request: Request) {
       after(dispatch);
     if (!session.trial && state.meetToken && (section === "frequencia" || section === "calendario") &&
         canRecordAttendance(session.user) && session.user.role === "EXECUTIVE" &&
-        Date.now() - (state.googleAgenda?.last || 0) > 300000 && (state.googleAgenda?.lease || 0) <= Date.now())
+        (Date.now() - (state.googleAgenda?.last || 0) > 300000 ||
+          (state.googleAgenda && state.googleAgenda.worker !== process.env.VERCEL_DEPLOYMENT_ID)) &&
+        (state.googleAgenda?.lease || 0) <= Date.now())
       after(resumeAgenda);
     const etag = '"' + state.rev + "-" + session.user.id + "-" + section + '"';
     const headers = {
