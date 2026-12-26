@@ -109,8 +109,14 @@ export async function joinActiveRoom(m: Meeting, token: string, signal: AbortSig
   }
 }
 export function removeAssistant(s:State, m:Meeting, sample:NonNullable<Meeting["sample"]>) {
-  if (s.recallJobs?.[sample.conference]?.meeting===m.id)
-    sample.participants = sample.participants.filter(p=>p.label!==botName || !!p.user);
+  const job = s.recallJobs?.[sample.conference];
+  if (!job || job.meeting !== m.id) return;
+  sample.participants = sample.participants.filter(p => {
+    if (p.label !== botName) return true;
+    if (!p.user) return false;
+    if (job.provider !== "attendee" || !job.bot) return true;
+    return !!s.meetLinks?.[p.user] || Object.values(s.users).some(u => u.googleId === p.user);
+  });
 }
 const segments = z.array(z.object({words:z.array(z.object({text:z.string()}))}));
 export async function cloudTranscript(m:Meeting) {

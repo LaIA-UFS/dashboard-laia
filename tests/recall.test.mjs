@@ -120,3 +120,11 @@ test("Validação do Modal preserva o código HTTP sem expor a resposta ou o seg
   status=200;
   await validateAttendee(input);
 });
+
+test("Exclui o transcritor autenticado da chamada e preserva homônimos vinculados",()=>{
+  const label="LaIA Transcrição";
+  const sample={conference:"conf",participants:[{label,user:"robot"},{label,user:"member"},{label:"Visitante"}]};
+  const state={users:{one:{googleId:"member"}},recallJobs:{conf:{meeting:"m",provider:"attendee",bot:"fc-test"}}};
+  removeAssistant(state,{id:"m"},sample);
+  assert.deepEqual(sample.participants,[{label,user:"member"},{label:"Visitante"}]);
+});
