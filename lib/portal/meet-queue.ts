@@ -44,6 +44,9 @@ export function agendaSlots(now: number, immediate: boolean) {
 }
 export async function scheduleAgenda(immediate = false) {
   if (process.env.VERCEL_ENV !== "production" || !(await readState()).googleAgenda) return;
+  await enqueueAgenda(immediate);
+}
+async function enqueueAgenda(immediate: boolean) {
   const now = Date.now();
   await Promise.all(agendaSlots(now, immediate).map(at =>
     send("meet-attendance", { id: "agenda", at }, {
@@ -87,7 +90,7 @@ export async function processMeeting({ id, at }: { id: string; at: number }) {
   if (id === "agenda") {
     const agenda = (await readState()).googleAgenda;
     if (!agenda || (agenda.worker && agenda.worker !== process.env.VERCEL_DEPLOYMENT_ID)) return;
-    await scheduleAgenda();
+    await enqueueAgenda(false);
     await syncAgenda();
     await scheduleMeet(undefined, true);
     return;

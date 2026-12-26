@@ -3,7 +3,6 @@ import { getResponseStoreConfig } from "../lib/forms/response-store.ts";
 import { getNotionConfig } from "../lib/notion/config.ts";
 import { fetchNotionRows } from "../lib/notion/client.ts";
 import { buildNotionDatabase } from "../lib/notion/transform.ts";
-import { syncDirectory } from "../lib/portal/accounts.ts";
 
 if (process.env.VERCEL_ENV === "production") {
   const cfg = getNotionConfig();
@@ -24,6 +23,7 @@ if (process.env.VERCEL_ENV === "production") {
     membersDataSourceId: cfg.members,
     projectsDataSourceId: cfg.projects,
   });
+  if (!data.membros.length) throw Error("Diretório institucional vazio");
   const profileSchema = await fetch(
     "https://api.notion.com/v1/data_sources/" + cfg.members,
     {
@@ -52,8 +52,6 @@ if (process.env.VERCEL_ENV === "production") {
     ].every((k) => properties[k])
   )
     throw Error("Esquema do perfil incompleto");
-  const before = await readState();
-  if (!before.rev) await syncDirectory(data.membros, data.projetos);
   const state = await readState();
   if (!state.rev || !state.users.root || Object.keys(state.users).length < 2)
     throw Error("Não foi possível validar os acessos no Redis");

@@ -2,7 +2,7 @@ import {scheduleMeet, resumeAgenda} from "@/lib/portal/meet-queue";
 import { syncAgenda } from "@/lib/portal/agenda-sync";
 import {syncSheet} from "@/lib/portal/sheet";
 import {reconcile} from "@/lib/portal/meet";
-import { purgeExpired } from "@/lib/portal/retention";
+import { collectExpired } from "@/lib/portal/retention";
 import {refreshScores} from "@/lib/portal/performance";
 import { scheduled, calendar } from "@/lib/portal/calendar";
 import { getNotionConfig } from "@/lib/notion/config";
@@ -29,8 +29,13 @@ export async function GET(r: Request) {
     await scheduleMeet(undefined, true);
     return new Response(null, { status: 204 });
   }
+  const checkOnly = new URL(r.url).searchParams.get("check") === "1";
+  if (!checkOnly) {
+    const reclaimedBytes = await collectExpired();
+    console.info("portal.gc", { reclaimedBytes });
+  }
   const state = await freshState();
-  if (new URL(r.url).searchParams.get("check") === "1") {
+  if (checkOnly) {
     const people = Object.values(state.users).filter(
       (p) => p.id !== "root" && !p.local,
     );
@@ -67,7 +72,6 @@ export async function GET(r: Request) {
   await resumeAgenda();
   await reconcile();
   await transact((s) => {
-    purgeExpired(s);
     refreshScores(s);
     for (const u of Object.values(s.users))
       if (u.status === "ACTIVE") reminders(s, u);
