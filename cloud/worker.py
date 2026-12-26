@@ -130,6 +130,33 @@ def attach_profile(bot):
     # Check the actual audio stream after joining instead.
     bot.verify_expected_audio_configuration = lambda: None
 
+    # Whisper needs no Meet captions. Wait for actual admission, without
+    # depending on the availability of captions or the video settings menu.
+    def wait_for_admission():
+        from bots.web_bot_adapter.ui_methods import UiCouldNotLocateElementException
+        started = time.time()
+        step = "wait_for_admission"
+        while time.time() - started < 300:
+            if in_call(bot.driver):
+                print("meet_controls_ready", flush=True)
+                return
+            bot.look_for_blocked_element(step)
+            bot.look_for_denied_your_request_element(step)
+            bot.check_if_in_waiting_room(step)
+            bot.check_if_waiting_room_timeout_exceeded(started, step)
+            time.sleep(1)
+        raise UiCouldNotLocateElementException("Admission timed out", step, TimeoutError())
+    bot.click_captions_button = wait_for_admission
+    bot.disable_incoming_video_in_ui = lambda: None
+
+
+def in_call(driver):
+    return any(el.is_displayed() for el in driver.find_elements(
+        "xpath", '//button[@jsname="CQylAd" or starts-with(@aria-label,"Leave call") or '
+        'starts-with(@aria-label,"Leave meeting") or starts-with(@aria-label,"Sair da chamada") '
+        'or .//*[normalize-space(.)="call_end"]]'
+    ))
+
 
 def monitor_output(pcm):
     """Read the isolated container's playback only when mixed frames are missing."""
@@ -185,6 +212,8 @@ def attend(link: str):
     lines = []
     deadline = time.monotonic() + 360
     joined = False
+    missing_since = None
+    next_check = 0
     notified = False
     try:
         bot.init()
@@ -214,6 +243,14 @@ def attend(link: str):
                                msg.READY_TO_SEND_CHAT_MESSAGE, msg.SAVE_SCREENSHOT_AND_MHTML_FILE):
                 return {"status":"unavailable"}
             if joined:
+                if time.monotonic() >= next_check:
+                    next_check = time.monotonic() + 4
+                    if in_call(bot.driver):
+                        missing_since = None
+                    elif missing_since is None:
+                        missing_since = time.monotonic()
+                    elif time.monotonic() - missing_since > 12:
+                        break
                 bot.check_auto_leave_conditions()
                 if allowed and monitor is None and last_frame is not None and time.monotonic()-last_frame > 8:
                     monitor = monitor_output(pcm)
@@ -237,6 +274,8 @@ def attend(link: str):
         finally:
             bot.cleanup()
     lines.extend(decode(model,bytes(pcm)))
+    if not joined or last_frame is None:
+        return {"status":"unavailable"}
     return {"status":"done" if lines else "empty", "lines":lines}
 
 
