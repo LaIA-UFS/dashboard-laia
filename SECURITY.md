@@ -2,6 +2,18 @@
 
 Relate um incidente pelo canal privado da Presidência. Informe a data, a área afetada e o tipo de dado. Não publique capturas de tela, registros de reuniões, credenciais ou dados pessoais em issues, commits ou logs.
 
+## Projeto aberto
+
+Toda mudança no LaIAMAP deve preservar a segurança dos dados e das operações mesmo que terceiros conheçam todo o código, as rotas, a arquitetura e a documentação. O sigilo de uma URL, a ocultação de um botão ou a ausência de documentação nunca substituem o controle de acesso.
+
+### Critérios para concluir uma mudança
+
+1. **Planejamento.** Identifique os dados envolvidos, quem pode agir sobre cada recurso e quais serviços receberão informações. Justifique qualquer ampliação de acesso ou de retenção.
+2. **Implementação.** Valide no servidor a identidade e a permissão para cada operação e recurso protegido. Negue por padrão. Limite as permissões das integrações e mantenha credenciais fora do repositório e do cliente.
+3. **Privacidade.** Colete e devolva apenas o necessário. Revise logs, mensagens de erro, artefatos públicos e cópias de segurança. Use dados fictícios em testes e exemplos.
+4. **Verificação.** Para cada regra de acesso alterada, teste um caso permitido e um negado. Quando aplicável, cubra outra titularidade, sessão revogada ou expirada e falha da integração. Confira também que a recusa não altera dados nem dispara entregas.
+5. **Revisão.** Registre no pull request as evidências sem dados privados. Justifique itens inaplicáveis. Se a proteção depender de esconder a implementação ou faltar evidência de um controle necessário, corrija antes de integrar.
+
 ## Antes de contribuir
 
 Configure o endereço privado de autoria fornecido pelo GitHub em Settings → Emails. O controle de identidade rejeita novos endereços pessoais e contabiliza separadamente os metadados legados já revisados. A exceção é restrita à autoria dos objetos antigos e não aceita o mesmo endereço em novos commits.
