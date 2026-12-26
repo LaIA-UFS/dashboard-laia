@@ -17,6 +17,7 @@ export async function syncAgenda() {
   });
   if (!job) return;
   let error: string | undefined;
+  let imported = false;
   try {
     const token = await accessToken(job.secret);
     const signal = AbortSignal.timeout(45000);
@@ -26,14 +27,14 @@ export async function syncAgenda() {
       const events = await listAgenda(token, min, max, signal);
       changed = await transact(s => {
         if (s.meetToken !== job.secret || s.googleAgenda?.lease !== lease) return 0;
-        s.googleAgenda.last = now;
         return importAgenda(s, events, now, min, max);
       });
+      imported = true;
     } catch {
       error = "Falha na leitura da agenda. Confira a autorização e a API Google Calendar.";
     }
     const snapshot = await readState();
-    if (snapshot.meetToken !== job.secret) return;
+    if (snapshot.meetToken !== job.secret || snapshot.googleAgenda?.lease !== lease) return;
     const meetings = snapshot.meetings.filter(m => m.googleEvent && !m.cancelled && m.link)
       .sort((a,b) => startOf(a)-startOf(b));
     if ((snapshot.attendeeKey || snapshot.recallKey) && !error) {
@@ -68,6 +69,8 @@ export async function syncAgenda() {
     await transact(s => {
       if (s.googleAgenda?.lease !== lease) return;
       delete s.googleAgenda.lease;
+      if (s.meetToken !== job.secret) return;
+      if (imported) s.googleAgenda.last = now;
       s.googleAgenda.error = error;
     });
   }
