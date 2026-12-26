@@ -10,6 +10,12 @@ Use Node 22 atualizado e `npm ci`. A instalação configura os hooks deste repos
 
 O verificador lê o índice Git, procura caminhos privados e padrões de credenciais e dados pessoais, e examina arquivos públicos e páginas geradas. Pode haver falsos positivos e informações que os padrões não reconhecem. Inspecione manualmente cada alteração, especialmente binários e anexos. Não inclua bases reais, fotos de integrantes, gravações, transcrições, relatórios internos ou arquivos de configuração preenchidos. Hooks locais podem ser ignorados e não se aplicam a envios pela web ou pela API.
 
+## Recuperação e testes locais
+
+Guarde as cópias Redis e DPAPI fora do repositório, inclusive as criptografadas. O Git e a Vercel ignoram arquivos com extensões RDB e DPAPI. O verificador também rejeita esses caminhos no índice, mesmo em inclusões forçadas. Não use dados reais como amostra de teste.
+
+Execute `node --experimental-strip-types --test tests/backup-policy.test.mjs tests/session-flow.test.mjs` com Node 22.17 ou superior. Os testes usam um repositório descartável, SQLite em memória e serviços simulados. A validação do retorno do Google não requer credenciais da Liga. Em clones com hooks personalizados, preserve os existentes e integre também a checagem de mensagens com `node scripts/check-security.mjs --message "$1"` no hook `commit-msg`.
+
 ## Controles administrativos
 
 - Mantenha a branch principal protegida contra remoção e envios forçados. Exija revisão de mudanças e uma verificação bem-sucedida antes da integração. Revise alterações em dependências, hooks, rotas, automações e arquivos de build.
