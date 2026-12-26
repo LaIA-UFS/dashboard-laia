@@ -3,6 +3,8 @@ import modal
 import os
 
 app = modal.App("laia-atas")
+profile = modal.Volume.from_name("laia-meet-browser")
+
 rev = "2b59e3e36a197356613a9e0b9ad78d6e3452960d"
 image = (
     modal.Image.debian_slim(python_version="3.11")
@@ -94,6 +96,55 @@ def new_adapter(link, message, audio):
     )
 
 
+def attach_profile(bot):
+    import shutil, tempfile, time
+    from pathlib import Path
+    directory=Path(tempfile.mkdtemp()) / "chrome"
+    if not Path("/profile/chrome/Default").is_dir():
+        raise RuntimeError("Missing dedicated Meet profile")
+    shutil.copytree("/profile/chrome",directory,symlinks=True,
+        ignore=shutil.ignore_patterns("Singleton*","DevToolsActivePort","Cache","Code Cache","GPUCache"))
+    # Attendee looks up the English Meet controls. Speech stays in Portuguese.
+    bot.meeting_url += "?hl=en"
+    configure=bot.add_subclass_specific_chrome_options
+    def options(opts):
+        configure(opts)
+        opts.add_argument("--user-data-dir="+str(directory))
+        opts.add_argument("--lang=en-US")
+    bot.add_subclass_specific_chrome_options=options
+    def require_account():
+        from bots.web_bot_adapter.ui_methods import UiLoginRequiredException
+        for _ in range(30):
+            if bot.join_now_button_is_present() and "@" in bot.driver.find_element("tag name","body").text:
+                for button in bot.driver.find_elements("xpath", '//button[normalize-space(.)="Not now"]'):
+                    if button.is_displayed():
+                        button.click()
+                        break
+                return
+            bot.look_for_login_required_element("name_input")
+            time.sleep(1)
+        raise UiLoginRequiredException("Check the dedicated Meet account","name_input")
+    bot.fill_out_name_input=require_account
+
+    # Some signed-in rooms only create audio elements after admission.
+    # Check the actual audio stream after joining instead.
+    bot.verify_expected_audio_configuration = lambda: None
+
+
+def monitor_output(pcm):
+    """Read the isolated container's playback only when mixed frames are missing."""
+    import subprocess, threading
+    process = subprocess.Popen(
+        ["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "pulse", "-i", "@DEFAULT_MONITOR@",
+         "-ac", "1", "-ar", "48000", "-f", "s16le", "pipe:1"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    def read():
+        while chunk := process.stdout.read(9600):
+            pcm.extend(chunk)
+    threading.Thread(target=read, daemon=True).start()
+    return process
+
+
 def decode(model, pcm):
     import numpy as np
     from scipy.signal import resample_poly
@@ -107,7 +158,7 @@ def decode(model, pcm):
 
 
 @app.function(image=image, cpu=(1,1.25), memory=(3072,4096), timeout=11700, max_containers=2,
-              single_use_containers=True, retries=0)
+              single_use_containers=True, retries=0, volumes={"/profile":profile.read_only()})
 def attend(link: str):
     import queue
     import subprocess
@@ -116,12 +167,17 @@ def attend(link: str):
     events = queue.SimpleQueue()
     pcm = bytearray()
     allowed = False
+    monitor = None
+    last_frame = None
 
     def audio(chunk):
-        if allowed:
+        nonlocal last_frame
+        if allowed and monitor is None:
+            last_frame = time.monotonic()
             pcm.extend(chunk)
 
     bot = new_adapter(link, lambda event: events.put(event["message"]), audio)
+    attach_profile(bot)
     model = WhisperModel("/small", device="cpu", compute_type="int8", cpu_threads=2)
     subprocess.run(["pulseaudio","--start","--exit-idle-time=-1"],check=True,
                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -143,6 +199,7 @@ def attend(link: str):
                 deadline = time.monotonic() + 10800
             elif event == msg.BOT_RECORDING_PERMISSION_GRANTED:
                 allowed = True
+                last_frame = time.monotonic()
             elif event == msg.READY_TO_SEND_CHAT_MESSAGE and not notified:
                 bot.send_chat_message("A LaIA está transcrevendo a reunião com Whisper para a ata. Para interromper, remova LaIA Transcrição.", None)
                 notified = True
@@ -158,6 +215,10 @@ def attend(link: str):
                 return {"status":"unavailable"}
             if joined:
                 bot.check_auto_leave_conditions()
+                if allowed and monitor is None and last_frame is not None and time.monotonic()-last_frame > 8:
+                    monitor = monitor_output(pcm)
+                if monitor is not None and monitor.poll() is not None:
+                    return {"status":"unavailable"}
             if len(pcm) >= 96000 * 30:
                 # Drain complete frames in order. Prefer splitting at a pause.
                 import numpy as np
@@ -168,6 +229,8 @@ def attend(link: str):
                 lines.extend(decode(model,block))
     finally:
         allowed = False
+        if monitor is not None and monitor.poll() is None:
+            monitor.terminate()
         try:
             if joined:
                 bot.leave()
