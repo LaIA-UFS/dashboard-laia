@@ -9,6 +9,7 @@ export async function proxy(request: NextRequest) {
   const cookie = request.cookies.get("laia-admin-session")?.value;
   if (path.startsWith("/api/")) {
     const policy = apiPolicy(request.method, path);
+    if (policy === "public-news") return NextResponse.next();
     if (policy === "deny") return new NextResponse(null, { status: 404, headers });
     if (policy === "session" && !(await validEnvelope(cookie)))
       return NextResponse.json({ error: "Entre novamente." }, { status: 401, headers });
@@ -29,6 +30,7 @@ export const config = {
     "/tarefas/:path*",
     "/desempenho/:path*",
     "/notificacoes/:path*",
+    "/blog/:path*",
     "/frequencia/:path*",
     "/gestao/:path*",
     "/",

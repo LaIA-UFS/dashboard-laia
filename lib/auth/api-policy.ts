@@ -3,6 +3,8 @@ import { credentialVersion, isValidAdminSession } from "./credentials.ts";
 
 // This boundary precedes the resource and live-session checks inside each handler.
 const routes = new Map([
+  ["GET /api/noticias", "public-news"],
+  ["POST /api/blog", "session"],
   ["POST /api/conta", "account"],
   ["GET /api/meet", "oauth"],
   ["POST /api/meet/collect", "queue"],

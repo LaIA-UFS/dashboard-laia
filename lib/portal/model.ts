@@ -68,6 +68,12 @@ export interface Task {
   files: Attachment[];
   history: EventRow[];
 }
+export function canPublishNews(user: Person) {
+  return user.status === "ACTIVE" && !user.pending && !user.trial && !user.local &&
+    user.id !== "root" && !(user as User).detached &&
+    (user.teams.includes("Marketing") || user.teams.includes("Exec") || user.role === "EXECUTIVE");
+}
+
 export function canRecordAttendance(user: Person) {
   if (user.id === "root" || user.local || user.trial || user.pending ||
       user.status !== "ACTIVE") return false;
