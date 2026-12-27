@@ -22,7 +22,9 @@ import {
   PanelLeftOpen,
   Menu,
   LogOut,
+  Newspaper,
 } from "lucide-react";
+import { canPublishNews } from "@/lib/portal/model";
 
 import { logout } from "@/app/login/actions";
 import {
@@ -42,6 +44,7 @@ function items(user: Person) {
       icon: ListChecks,
     },
     { href: "/calendario", label: "Calendário", icon: CalendarDays },
+    ...(canPublishNews(user) ? [{ href: "/blog", label: "Blog da LaIA", icon: Newspaper }] : []),
     { href: "/perfil", label: "Meu perfil", icon: UserRound },
     { href: "/notificacoes", label: "Notificações", icon: Bell },
     ...(user.role === "MEMBER"
