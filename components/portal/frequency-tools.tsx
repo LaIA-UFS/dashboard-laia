@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  CalendarDays,
   ChevronDown,
   Search,
   UserRoundMinus,
@@ -102,8 +101,7 @@ export function Absence({
   v,
   run,
   close,
-  create,
-}: Pick<Props, "v" | "run"> & { close: () => void; create: () => void }) {
+}: Pick<Props, "v" | "run"> & { close: () => void }) {
   const [time] = useState(() => Date.now());
   const meetings = v.meetings
     .filter(
@@ -227,16 +225,6 @@ export function Absence({
             )}
           </>
         )}
-        <button
-          className="btn"
-          onClick={() => {
-            close();
-            create();
-          }}
-        >
-          <CalendarDays size={16} />
-          Cadastrar reunião
-        </button>
       </div>
     </Modal>
   );

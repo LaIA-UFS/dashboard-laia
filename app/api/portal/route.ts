@@ -126,15 +126,12 @@ export async function POST(request: Request) {
       return json(await syncDirectory(db.membros, db.projetos, session.sid));
     }
     const result = await mutate(session.sid, input, files, session.trial);
-    if (!session.trial && ["meeting","event","reschedule","match"].includes(input.action))
+    if (!session.trial && input.action === "match")
       after(() => scheduleMeet());
     if (
       !session.trial &&
       [
-        "meeting",
-        "event",
         "deleteEvent",
-        "reschedule",
         "attendance",
         "justify",
         "review",
@@ -157,7 +154,6 @@ export async function POST(request: Request) {
         "review",
         "cancelMeeting",
         "match",
-        "meeting",
         "event",
         "task",
         "advance",

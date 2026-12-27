@@ -1,3 +1,4 @@
+import { existingMeeting } from "./meeting-fixture.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -71,7 +72,7 @@ test("Direção de DHO registra faltas manualmente, sem contar justificativas", 
     );
     return Response.json({ id: "test" });
   });
-  await mutate(dho, { ...meeting, date: "2099-01-01" });
+  await existingMeeting({ ...meeting, date: "2099-01-01" });
   const s = await readState(),
     future = s.meetings[0].id;
   assert.equal(s.meetings[0].records[person].status, "Pendente");
@@ -86,7 +87,7 @@ test("Direção de DHO registra faltas manualmente, sem contar justificativas", 
   await assert.rejects(mutate("root", { action: "policy", count: true }), Problem);
   const ids = [];
   for (let n = 1; n <= 5; n++) {
-    await mutate(dho, { ...meeting, date: "2024-01-0" + n });
+    await existingMeeting({ ...meeting, date: "2024-01-0" + n });
     ids.push((await readState()).meetings[0].id);
   }
   for (const who of ["root", other, person])
@@ -132,7 +133,7 @@ test("Direção de DHO registra faltas manualmente, sem contar justificativas", 
 });
 
 test("Alteração manual em Meet dispensa motivo e mantém auditoria", async () => {
-  await mutate(dho, {
+  await existingMeeting({
     ...meeting,
     link: "https://meet.google.com/abc-defg-hij",
     end: "2024-01-01T19:00",

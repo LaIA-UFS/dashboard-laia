@@ -1,3 +1,4 @@
+import { existingMeeting } from "./meeting-fixture.mjs";
 import { asPresident } from "./president.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -312,7 +313,7 @@ test("reuniões, justificativas, pendências e política de cálculo", async (t)
     "Ausente",
     "Falta justificada",
   ]) {
-    await mutate(president, {
+    await existingMeeting({
       action: "meeting",
       title: "Reunião",
       description: "",
@@ -409,7 +410,7 @@ test("reuniões gerais e de diretoria, edição e auditoria", async (t) => {
     notes: "",
     kind: "Diretoria",
   };
-  await mutate(president, a);
+  await existingMeeting(a);
   const meeting = (await readState()).meetings[0];
   assert.deepEqual(Object.keys(meeting.records), [second]);
   for (const status of ["Ausente", "Presente"])
@@ -421,7 +422,7 @@ test("reuniões gerais e de diretoria, edição e auditoria", async (t) => {
       reason: "",
       notes: "Correção",
     });
-  await mutate(president, { ...a, kind: "Geral" });
+  await existingMeeting({ ...a, kind: "Geral" });
   const s = await readState();
   assert.equal(Object.keys(s.meetings[0].records).length, 4);
   assert.equal(stats(s.meetings, second, true).rate, "100%");

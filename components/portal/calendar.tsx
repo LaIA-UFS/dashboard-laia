@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -41,6 +41,11 @@ const icons: Record<string, string> = {
   Projeto: "■",
 };
 export function Calendar({ v, run, target }: Props) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick(n => n + 1), 60000);
+    return () => clearInterval(timer);
+  }, []);
   const now = today(),
     [mode, setMode] = useState("Mês"),
     [focus, go] = useState(now),
@@ -88,6 +93,11 @@ export function Calendar({ v, run, target }: Props) {
     open("");
     edit(false);
   };
+  const status = (e: Entry) => {
+    if (e.source !== "meeting" || e.stage) return e.stage;
+    if (clock < e.start) return "Agendada";
+    return clock < e.end ? "No horário previsto" : "Horário encerrado";
+  };
   const show = (e: Entry) => (
     <button
       type="button"
@@ -101,7 +111,7 @@ export function Calendar({ v, run, target }: Props) {
       </span>
       <strong>{e.title}</strong>
       <small>
-        {when(e.start)} {e.stage && " · " + e.stage}
+        {when(e.start)} {status(e) && " · " + status(e)}
       </small>
     </button>
   );
@@ -144,7 +154,7 @@ export function Calendar({ v, run, target }: Props) {
     <div className="calendar-view grid min-w-0 gap-5">
       <div className="bar calendar-heading">
         <div>
-          <h1>Calendário</h1>{canRecordAttendance(v.me)&&<a className="btn" href="/frequencia?nova=1">Agendar reunião com chamada</a>}
+          <h1>Calendário</h1>
           <small>
             <span className="hidden md:inline">Agenda da liga · </span>Horário
             de Maceió
@@ -349,7 +359,7 @@ export function Calendar({ v, run, target }: Props) {
         <Modal title={item.title} close={close}>
           <strong style={{ color: color(item.team) }}>
             {item.kind} · {item.team || "Executiva"}{" "}
-            {item.stage && " · " + item.stage}
+            {status(item) && " · " + status(item)}
           </strong>
           <p>
             {when(item.start)}{" "}
@@ -394,7 +404,7 @@ export function Calendar({ v, run, target }: Props) {
                 v.people.find((p) => p.id === id)?.teams.includes(item.team),
               )) && (
               <div className="bar">
-                <button
+                {item.kind !== "Reunião" && !/^https?:\/\/meet\.google\.com\//i.test(item.link) && <button
                   className="primary"
                   onClick={() => {
                     edit(true);
@@ -402,7 +412,7 @@ export function Calendar({ v, run, target }: Props) {
                   }}
                 >
                   Editar
-                </button>
+                </button>}
                 <button
                   className="btn"
                   onClick={async () => {
@@ -448,7 +458,7 @@ export function Calendar({ v, run, target }: Props) {
               <Pick
                 name="kind"
                 label="Tipo"
-                options={["Evento", "Reunião", "Atividade"]}
+                options={["Evento", "Atividade"]}
                 value={item?.kind}
                 required
               />
@@ -498,7 +508,7 @@ export function Calendar({ v, run, target }: Props) {
                 value={item?.link}
               />
             </div>
-            <small>Em reuniões com link do Google Meet, a frequência dos convidados será acompanhada automaticamente.</small>
+            <small>Agende reuniões na Agenda Google da LaIA.</small>
             {admin && (
               <label>
                 <input

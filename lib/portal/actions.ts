@@ -7,7 +7,7 @@ import { PDFDocument } from "pdf-lib";
 import { audit, check, current, Problem, revoke } from "./accounts.ts";
 import { transact } from "./store.ts";
 import { manages } from "./calendar.ts";
-import { linkEvent, meetLink } from "./meeting-event.ts";
+import { cancelLegacyCall } from "./meeting-event.ts";
 import { notify, visible, reminders } from "./access.ts";
 import {
   attendance,
@@ -48,7 +48,7 @@ const schema = z.discriminatedUnion("action", [
     id: id.optional(),
     title,
     description: text,
-    kind: z.enum(["Evento", "Reunião", "Atividade"]),
+    kind: z.enum(["Evento", "Atividade"]),
     team: team.min(1),
     project: z.union([id, z.literal("")]),
     start: instant,
@@ -122,35 +122,6 @@ const schema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("seen"), id: id.optional() }),
   z.object({
-    action: z.literal("meeting"),
-    title,
-    description: text,
-    date,
-    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-    kind: z.enum([
-      "Geral",
-      "Diretoria",
-      "Seleção",
-      "Projeto",
-      "Extraordinária",
-      "Facultativa",
-    ]),
-    end: instant.optional(),
-    link: z
-      .string()
-      .trim()
-      .max(1024)
-      .refine((v) => !v || !!meetLink(v))
-      .transform(meetLink)
-      .optional(),
-    project: id.or(z.literal("")).optional(),
-    monitor: z.boolean().default(true),
-    optional: z.boolean().default(false),
-    team,
-    people: ids,
-    notes: text,
-  }),
-  z.object({
     action: z.literal("attendance"),
     id,
     person: id,
@@ -183,21 +154,6 @@ const schema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("reprocess"), id, reason: text.min(1) }),
   z.object({ action: z.literal("cancelMeeting"), id, reason: text.min(1) }),
-  z.object({
-    action: z.literal("reschedule"),
-    link: z
-      .string()
-      .trim()
-      .max(1024)
-      .refine((v) => !v || !!meetLink(v))
-      .transform(meetLink)
-      .optional(),
-    id,
-    reason: text.min(1),
-    start: instant,
-    end: instant,
-    people: ids,
-  }),
   z.object({ action: z.literal("policy"), count: z.boolean() }),
 ]);
 async function attachments(
@@ -290,6 +246,10 @@ export async function mutate(
   files: File[] = [],
   trial?: string,
 ) {
+  const command = z.object({ action: z.string(), kind: z.unknown().optional() }).parse(input);
+  const agendaOnly = "Agende e altere reuniões na Agenda Google da LaIA.";
+  check(command.action !== "meeting" && command.action !== "reschedule" &&
+    !(command.action === "event" && command.kind === "Reunião"), agendaOnly);
   const a = schema.parse(input);
   const request = z
     .object({ request: z.string().uuid().optional() })
@@ -298,8 +258,8 @@ export async function mutate(
     const u = current(s, sid),
       admin = u.role === "EXECUTIVE",
       now = new Date().toISOString();
-    if (["meeting", "attendance", "review", "rules", "match", "cancelMeeting",
-         "reschedule", "reprocess", "policy"].includes(a.action))
+    if (["attendance", "review", "rules", "match", "cancelMeeting",
+         "reprocess", "policy"].includes(a.action))
       check(!trial && canRecordAttendance(u));
     const active = Object.values(s.users).filter(
       (p) =>
@@ -325,8 +285,7 @@ export async function mutate(
         a.action,
       ) ||
         a.action === "event" ||
-        a.action === "task" ||
-        a.action === "meeting")
+        a.action === "task")
     ) {
       const key = u.id + "/" + request;
       if (s.requests?.[key]) return { ok: true };
@@ -353,13 +312,15 @@ export async function mutate(
         );
         if (a.action === "deleteEvent") {
           check(old);
-          linkEvent(s, old.id, u.id, now);
+          cancelLegacyCall(s, old.id);
           s.events = s.events?.filter((e) => e.id !== a.id);
           for (const f of old.files) blobs[f.id] = null;
           s.notices = s.notices.filter((n) => n.event !== old.id);
           audit(s, u.id, a.id, "Evento excluído");
           break;
         }
+        check(!old || (old.kind !== "Reunião" && !s.meetings.some(m => m.eventId === old.id)), agendaOnly);
+        check(!a.link || new URL(a.link).hostname.toLowerCase().replace(/\.$/, "") !== "meet.google.com", agendaOnly);
         const { action, id, remove, ...input } = a;
         check(
           action === "event" &&
@@ -395,7 +356,6 @@ export async function mutate(
           if (remove.includes(f.id)) blobs[f.id] = null;
         if (old && old.start !== e.start)
           s.notices = s.notices.filter((n) => n.event !== e.id);
-        linkEvent(s, e.id, u.id, now, e);
         s.events = [e, ...(s.events || []).filter((x) => x.id !== id)];
         audit(s, u.id, e.id, old ? "Evento atualizado" : "Evento criado");
         break;
@@ -775,69 +735,6 @@ export async function mutate(
         for (const n of s.notices)
           if (n.user === u.id && (!a.id || n.id === a.id)) n.read = true;
         break;
-      case "meeting": {
-        check(canRecordAttendance(u));
-        check(!a.project || s.projects.some((p) => p.id === a.project));
-        check(a.kind !== "Projeto" || a.project, "Selecione um projeto.");
-        check(!a.link || a.end, "Informe o término.");
-        check(!a.end || a.end > a.date + "T" + a.time, "Confira os horários.");
-        check(
-          !a.link ||
-            !s.meetings.some(
-              (m) =>
-                !m.cancelled &&
-                m.link === a.link &&
-                m.date === a.date &&
-                m.time === a.time,
-            ),
-          "Reunião já cadastrada.",
-        );
-        const list = a.people.length
-          ? a.people
-          : a.kind === "Geral"
-            ? active.map((p) => p.id)
-            : a.kind === "Diretoria"
-              ? grouped([], [a.team])
-              : a.people;
-        check(valid(list), "Selecione participantes ativos.");
-        const id = randomUUID();
-        s.meetings.unshift({
-          id,
-          end: a.end,
-          link: a.link,
-          monitor: a.monitor,
-          project: a.project,
-          optional: a.optional || a.kind === "Facultativa",
-          minimum: (s.rules ?? defaults).minimum,
-          sync: a.link && a.monitor ? "Aguardando coleta" : undefined,
-          title: a.title,
-          description: a.description,
-          date: a.date,
-          time: a.time,
-          kind: a.kind,
-          team: a.team,
-          notes: a.notes,
-          records: Object.fromEntries(
-            list.map((k) => [
-              k,
-              {
-                status:
-                  a.monitor && eligible(s.users[k], a.date)
-                    ? "Pendente"
-                    : "Não convocado",
-                teams: s.users[k].teams,
-                name: s.users[k].name,
-                reason: "",
-                notes: "",
-                actor: u.id,
-                at: now,
-              },
-            ]),
-          ),
-        });
-        audit(s, u.id, id, "Reunião cadastrada · " + a.title, "attendance");
-        break;
-      }
       case "rules": {
         check(
           canRecordAttendance(u) && a.term > a.warning,
@@ -860,7 +757,6 @@ export async function mutate(
       }
       case "match":
       case "cancelMeeting":
-      case "reschedule":
       case "reprocess": {
         check(canRecordAttendance(u));
         const m = s.meetings.find((x) => x.id === a.id);
@@ -879,6 +775,7 @@ export async function mutate(
         const before = snapshot();
         delete m.lease;
         if (a.action === "cancelMeeting") {
+          check(!m.googleEvent, agendaOnly);
           m.cancelled = true;
           for (const k of Object.keys(m.records))
             update(
@@ -890,48 +787,6 @@ export async function mutate(
               { status: "Não convocado", source: "Manual" },
               !!trial,
             );
-        } else if (a.action === "reschedule") {
-          if (a.link) m.link = a.link;
-          check(
-            !m.sample &&
-              Object.values(m.records).every((r) => !r.history?.length) &&
-              a.end > a.start &&
-              (!m.link ||
-                !s.meetings.some(
-                  (x) =>
-                    x.id !== m.id &&
-                    !x.cancelled &&
-                    x.link === m.link &&
-                    x.date + "T" + x.time === a.start,
-                )) &&
-              valid(a.people) &&
-              Object.values(m.records).every(
-                (r) => r.status === "Pendente" || r.status === "Não convocado",
-              ),
-            "Corrija individualmente os registros consolidados.",
-          );
-          check(!m.eventId, "Edite a reunião no calendário.");
-          m.date = a.start.slice(0, 10);
-          m.time = a.start.slice(11);
-          m.end = a.end;
-          m.next = 0;
-          m.records = Object.fromEntries(
-            a.people.map((k) => [
-              k,
-              {
-                name: s.users[k].name,
-                teams: s.users[k].teams,
-                status:
-                  m.monitor !== false && eligible(s.users[k], m.date)
-                    ? "Pendente"
-                    : "Não convocado",
-                at: now,
-                actor: u.id,
-                reason: "",
-                notes: "",
-              },
-            ]),
-          );
         } else if (a.action === "match") {
           check(!["__proto__", "constructor", "prototype"].includes(a.key));
           check(
@@ -1163,12 +1018,11 @@ export async function mutate(
         "justify",
         "review",
         "cancelMeeting",
-        "reschedule",
       ].includes(a.action) &&
       !(a.action === "advance" && a.op === "note")
     )
       refreshScores(s);
-    if (["task", "meeting", "event", "advance"].includes(a.action))
+    if (["task", "event", "advance"].includes(a.action))
       for (const person of active) reminders(s, person);
     return { ok: true };
   }, trial);
