@@ -1,3 +1,4 @@
+import { existingMeeting } from "./meeting-fixture.mjs";
 import { asPresident } from "./president.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -149,7 +150,7 @@ test("prazos seguem o card e as reuniões ocultam notas e presença", async (t) 
     s.tasks = [];
   });
   assert.ok(!(await view(other)).events.length);
-  await mutate(president, {
+  await existingMeeting({
     action: "meeting",
     title: "Reunião",
     description: "",
@@ -165,24 +166,38 @@ test("prazos seguem o card e as reuniões ocultam notas e presença", async (t) 
   assert.deepEqual(m.people, [first]);
 });
 
-test("Meet da agenda gera uma só chamada e acompanha alterações", async () => {
-  const entry = {
-    ...event,
-    kind: "Reunião",
-    link: "https://meet.google.com/abc-defg-hij?authuser=1",
-  };
-  await mutate(director, entry);
-  const m = (await readState()).meetings[0];
-  assert.equal(m.link, "https://meet.google.com/abc-defg-hij");
+test("somente a Agenda da Liga agenda, remarca e cancela reuniões importadas", async t => {
+  const president = await asPresident(t);
+  const {importAgenda, institution} = await import("../lib/portal/google-agenda.ts");
+  const link = "https://meet.google.com/abc-defg-hij";
+  const start = Date.parse(now + "T10:00:00-03:00");
+  const google = {id:"google-1", organizer:{email:institution}, summary:"Reunião da Liga",
+    hangoutLink:link, attendees:[{email:"1@example.org"}],
+    start:{dateTime:new Date(start).toISOString()}, end:{dateTime:new Date(start+3600000).toISOString()}};
+  const sync = events => transact(s => importAgenda(s, events, start, start-1000, start+86400000));
+  await sync([google]);
+  const before = await readState();
+  const m = before.meetings.find(m => m.googleEvent === google.id);
+  assert.equal(m.link, link);
   assert.deepEqual(Object.keys(m.records), [first]);
-  assert.equal(
-    (await view(first)).events.filter((e) => e.id === m.id).length,
-    1,
-  );
-  await mutate(director, { ...entry, id: m.id, end: now + "T12:00" });
-  assert.equal((await readState()).meetings[0].end, now + "T12:00");
-  await mutate(director, { action: "deleteEvent", id: m.id });
-  assert.equal((await readState()).meetings[0].cancelled, true);
+  const meetings = async () => (await view(first)).events.filter(e => e.id === m.id);
+  assert.equal((await meetings()).length, 1);
+  assert.equal(projectView(before, current(before, president), "frequencia").meetings.find(x => x.id === m.id).time, "10:00");
+  for (const command of [
+    {action:"meeting"}, {...event, kind:"Reunião"}, {...event, link:link+"?authuser=1"},
+    {action:"reschedule",id:m.id}, {action:"cancelMeeting",id:m.id,reason:"Teste"},
+  ]) await assert.rejects(mutate(president, command), /Agenda Google/);
+  assert.deepEqual((await readState()).meetings, before.meetings);
+  assert.deepEqual((await readState()).events, before.events);
+  await sync([{...google,end:{dateTime:new Date(start+7200000).toISOString()}}]);
+  assert.equal((await meetings())[0].end, now+"T12:00");
+  await sync([]);
+  assert.equal((await meetings()).length, 0);
+  assert.ok((await readState()).meetings.find(x => x.id === m.id).cancelled);
+  await sync([google]);
+  assert.equal((await meetings()).length, 1);
+  assert.equal((await meetings())[0].stage, undefined);
+  await sync([]); // Não deixar a convocação reativada na fila do próximo teste.
 });
 
 test("fila sem sessões tenta novamente e registra apenas um envio por pessoa", async (t) => {

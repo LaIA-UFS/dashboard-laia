@@ -6,10 +6,10 @@ import {
   SearchBar,
   norm,
 } from "./frequency-tools";
-import { SlidersHorizontal, Settings2, CalendarCheck } from "lucide-react";
+import { SlidersHorizontal, CalendarCheck } from "lucide-react";
 import { Individual, Controls, Evidence, Reports } from "./attendance";
 import { defaults, canRecordAttendance } from "@/lib/portal/model";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   roles,
@@ -24,15 +24,13 @@ import {
   type Props,
   Field,
   Form,
-  Multi,
   Pick,
   Modal,
   Empty,
-  rows,
   day,
   stamp,
 } from "./common";
-import { Plus } from "lucide-react";
+
 
 const kinds = [
   "Geral",
@@ -277,12 +275,9 @@ export function Management({ v, run, target }: Props) {
 }
 
 export function Frequency({ v, run }: Props) {
-  const [filter, set] = useState<Record<string, string>>({}),
-    [adding, create] = useState(
-      () => typeof window !== "undefined" && location.search.includes("nova=1"),
-    );
+  const [filter, set] = useState<Record<string, string>>({});
+  const [desktop, setDesktop] = useState(false);
   const { warning, term } = v.rules ?? defaults;
-  const [kind, choose] = useState("Seleção");
   const [tab, switchTab] = useState(() =>
     typeof window !== "undefined" && (location.search.includes("agenda=1") ||
       new URLSearchParams(location.search).has("google")) ? 2 : 0),
@@ -290,6 +285,20 @@ export function Frequency({ v, run }: Props) {
     [filters, toggle] = useState(false),
     [query, search] = useState(""),
     [scope, show] = useState(0);
+  useEffect(() => {
+    const screen = window.matchMedia("(min-width: 1024px)");
+    const update = () => {
+      setDesktop(screen.matches);
+      if (!screen.matches) {
+        set({});
+        toggle(false);
+      }
+    };
+    update();
+    screen.addEventListener("change", update);
+    return () => screen.removeEventListener("change", update);
+  }, []);
+  const filterCount = Object.values(filter).filter(Boolean).length;
   const range = v.meetings.filter(
     (m) =>
       (!filter.start || m.date >= filter.start) &&
@@ -353,25 +362,11 @@ export function Frequency({ v, run }: Props) {
     <div className="freq-page">
       <div className="bar">
         <h1>Frequência</h1>
-        <button
-          className="freq-settings"
-          aria-label="Configurações e integrações"
-          onClick={() => switchTab(2)}
-        >
-          <Settings2 size={19} />{" "}
-          {v.meetConnected ? "Meet conectado" : "Conectar Meet"}
-        </button>
+        <AddAbsence open={() => add(true)} />
       </div>
       <Overview rows={requiredRows} countExcused={v.countExcused} />
-      <div className="freq-actions">
-        <AddAbsence open={() => add(true)} />
-        <button className="btn" onClick={() => create(true)}>
-          <Plus size={16} />
-          Nova reunião
-        </button>
-      </div>
       <nav aria-label="Painéis de frequência" className="freq-nav">
-        {["Histórico", "Estatísticas", "Gestão"].map((x, i) => (
+        {["Histórico", "Estatísticas", "Reuniões"].map((x, i) => (
           <button key={x} aria-pressed={tab === i} onClick={() => switchTab(i)}>
             {x}
           </button>
@@ -380,17 +375,18 @@ export function Frequency({ v, run }: Props) {
       {tab !== 2 && (
         <div className="freq-search">
           <SearchBar value={query} change={search} />
-          <button
+          {desktop && <button
             className="btn"
+            aria-controls="frequency-filters"
             aria-expanded={filters}
             onClick={() => toggle(!filters)}
           >
             <SlidersHorizontal size={16} />
-            Filtros{Object.values(filter).filter(Boolean).length || ""}
-          </button>
+            Filtros{filterCount > 0 && " (" + filterCount + ")"}
+          </button>}
         </div>
       )}
-      <div hidden={!filters || tab === 2}>
+      {desktop && <div id="frequency-filters" hidden={!filters || tab === 2}>
         <form
           className="filters"
           onChange={(e) =>
@@ -433,11 +429,11 @@ export function Frequency({ v, run }: Props) {
             Limpar
           </button>
         </form>
-      </div>
+      </div>}
       {tab === 2 && (
         <>
           {" "}
-          <Controls v={v} run={run} range={range} />
+          <Controls v={v} run={run} range={v.meetings} />
           {v.me.role === "EXECUTIVE" && (
             <label>
               <input
@@ -567,14 +563,9 @@ export function Frequency({ v, run }: Props) {
               </strong>
               <small>
                 {v.meetings.length
-                  ? "Altere a busca ou os filtros para ver outros registros."
-                  : "Cadastre uma reunião e selecione os convocados para iniciar a chamada."}
+                  ? "Ajuste a busca ou a seleção para ver outros registros."
+                  : "As reuniões da Agenda da LaIA aparecerão aqui automaticamente."}
               </small>
-              {!v.meetings.length && (
-                <button className="btn" onClick={() => create(true)}>
-                  Cadastrar reunião
-                </button>
-              )}
             </div>
           )}
           <Pages
@@ -636,91 +627,7 @@ export function Frequency({ v, run }: Props) {
           v={v}
           run={run}
           close={() => add(false)}
-          create={() => create(true)}
         />
-      )}
-      {adding && (
-        <Modal title="Nova reunião" close={() => create(false)}>
-          <Form
-            button="Cadastrar reunião"
-            submit={async (f) => {
-              if (
-                await run({
-                  team: "",
-                  ...Object.fromEntries(f),
-                  action: "meeting",
-                  monitor: f.has("monitor"),
-                  optional: f.has("optional"),
-                  link: String(f.get("link") || "")
-                    .trim()
-                    .split("?")[0],
-                  people: f.getAll("people"),
-                })
-              )
-                create(false);
-            }}
-          >
-            <Field name="title" label="Título" required />
-            <Field name="description" label="Descrição" type="area" />
-            <div className={rows}>
-              <Field name="date" label="Data" type="date" required />
-              <Field name="time" label="Horário" type="time" required />
-            </div>
-            <Pick
-              required
-              label="Participação"
-              name="kind"
-              options={kinds}
-              value={kind}
-              onChange={choose}
-            />
-            {kind === "Geral" && (
-              <p>Todos os integrantes ativos serão convocados.</p>
-            )}
-            {kind === "Diretoria" && (
-              <Pick required label="Diretoria" name="team" options={v.teams} />
-            )}
-            <Field
-              name="end"
-              type="datetime-local"
-              label="Término (Brasília)"
-              required
-            />
-            <Field
-              name="link"
-              label="Link existente do Google Meet (opcional)"
-              type="url"
-            />
-            <small>
-              Sem link, a chamada é manual. Para coleta automática, use um Meet
-              organizado pela conta institucional.
-            </small>
-            <label>
-              <input type="checkbox" name="monitor" defaultChecked /> Acompanhar
-              frequência
-            </label>
-            <label>
-              <input type="checkbox" name="optional" /> Participação facultativa
-            </label>
-            {kind === "Projeto" && (
-              <Pick
-                required
-                name="project"
-                label="Projeto"
-                options={v.projects}
-              />
-            )}
-            {!["Diretoria", "Geral"].includes(kind) && (
-              <Multi
-                required
-                name="people"
-                label="Participantes"
-                options={v.people.filter((p) => p.status === "ACTIVE")}
-              />
-            )}
-            <Field name="notes" label="Observações" type="area" />
-          </Form>
-        </Modal>
       )}
     </div>
   );

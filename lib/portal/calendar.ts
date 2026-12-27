@@ -60,6 +60,7 @@ export function calendar(s: State, u: User): Entry[] {
         start,
         end: m.end || start, link:m.link||"", project:m.project||"",
         source: "meeting",
+        stage: m.sample ? "Realizada" : undefined,
         people: !canRecordAttendance(u) ? [u.id] : Object.keys(m.records),
       });
     }

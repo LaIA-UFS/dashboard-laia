@@ -103,7 +103,8 @@ if (mode === "--source") {
     }
   }
   for (const entry of readdirSync(".", {withFileTypes:true})) {
-    if (entry.isFile() && /\.(?:[cm]?[jt]sx?|json)$/.test(entry.name)) {
+    if (entry.isFile() && privatePath(entry.name)) inspectPath(entry.name);
+    else if (entry.isFile() && /\.(?:[cm]?[jt]sx?|json)$/.test(entry.name)) {
       inspectPath(entry.name);
       sourceFiles++;
       check(readFileSync(entry.name), "Configuração");

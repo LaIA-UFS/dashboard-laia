@@ -11,6 +11,14 @@ public/members/
 *.bundle
 *.sql
 *.dump
+*.rdb
+*.dpapi
+*.rdb.*
+*.dpapi.*
+*.[rR][dD][bB]
+*.[dD][pP][aA][pP][iI]
+*.[rR][dD][bB].*
+*.[dD][pP][aA][pP][iI].*
 *.bak
 *.log
 *.har

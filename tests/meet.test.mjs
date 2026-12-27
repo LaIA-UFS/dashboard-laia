@@ -1,3 +1,4 @@
+import { existingMeeting } from "./meeting-fixture.mjs";
 import { asPresident } from "./president.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -75,7 +76,7 @@ test("Isolamento, conferência, reprocessamento e justificativa", async (t) => {
     time: "12:00",
     end: "2025-01-01T13:00",
   };
-  await mutate(president, meeting);
+  await existingMeeting(meeting);
   const start = Date.parse("2025-01-01T15:00Z"),
     end = start + 3600000,
     now = end + 86400000;
@@ -148,7 +149,7 @@ test("Conta confirmada é reconhecida sem nome e correção manual prevalece", a
     s.sessions.root = { user: "root", expires: Date.now() + 60000 };
   });
   const create = () =>
-    mutate(president, {
+    existingMeeting({
       action: "meeting",
       title: "Teste",
       description: "",

@@ -1,5 +1,7 @@
 export function privatePath(path) {
-  return /^(?:db|private|backups|exports|uploads|public\/members)(?:\/|$)/i.test(
-    path.replaceAll("\\", "/").replace(/^\.\//, ""),
+  const normalized = path.replaceAll("\\", "/").replace(/^\.\//, "");
+  return (
+    /^(?:db|private|backups|exports|uploads|public\/members)(?:\/|$)/i.test(normalized) ||
+    /\.(?:rdb|dpapi)(?:[./]|$)/i.test(normalized)
   );
 }

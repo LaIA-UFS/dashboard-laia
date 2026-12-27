@@ -1,3 +1,4 @@
+import { calendar } from "../lib/portal/calendar.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sealData } from "iron-session";
@@ -58,6 +59,7 @@ test("Recupera autorização existente, importa, prepara sala, coleta e envia um
   const s=await readState();
   assert.equal(s.meetings.length,1);
   assert.equal(s.meetings[0].records.person.status,"Presente");
+  assert.equal(calendar(s, s.users.person).find(e => e.id === m.id)?.stage, "Realizada");
   assert.ok(s.meetings[0].minutesSent);
   assert.equal(mail,1);
   assert.equal(patches,1);

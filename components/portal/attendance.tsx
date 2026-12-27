@@ -16,7 +16,6 @@ import {
   Docs,
   Field,
   Form,
-  Multi,
   Pick,
   Upload,
   type Props,
@@ -227,11 +226,10 @@ function suggestMember(label: string, m: Meeting, people: Person[]) {
   return candidates.length === 1 ? candidates[0].id : "";
 }
 export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
-  const [attendee, configure] = useState(false);
-  useEffect(() => configure(new URLSearchParams(location.search).has("attendee")), []);
-  const [setup, showSetup] = useState(false);
+  const [setup] = useState(() => new URLSearchParams(
+    typeof window === "undefined" ? "" : window.location.search,
+  ));
   const [feedback, report] = useState("");
-  useEffect(() => showSetup(new URLSearchParams(location.search).has("recall")), []);
   const rules = v.rules ?? defaults;
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -241,8 +239,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
   return (
     <>
       <section className="box">
-        <h2>Agenda e Meet</h2>
-        {attendee && !v.attendeeActive && v.me.role === "EXECUTIVE" && (
+        {setup.has("attendee") && !v.attendeeActive && v.me.role === "EXECUTIVE" && (
           <form onSubmit={async e => {
             e.preventDefault();
             const form = e.currentTarget;
@@ -264,8 +261,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
             <p role="status">{feedback}</p>
           </form>
         )}
-        {v.attendeeActive && <small>Attendee · Whisper</small>}
-        {setup && !v.cloudMinutes && v.me.role === "EXECUTIVE" && (
+        {setup.has("recall") && !v.cloudMinutes && v.me.role === "EXECUTIVE" && (
           <form onSubmit={async e => {
             e.preventDefault();
             const form = e.currentTarget;
@@ -286,14 +282,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
             <p role="status">{feedback}</p>
           </form>
         )}
-        <p role="status">{v.googleAgenda?.error ||
-          (!v.meetConnected || !v.googleAgenda ? "Conexão pendente" :
-            !v.googleAgenda.settings && !v.cloudMinutes ? "Agenda conectada · falta permissão para atas" :
-            !v.googleAgenda.last ? "Sincronizando…" :
-            (now - v.googleAgenda.last > 300000 ? "Última leitura · " : "Sincronizado · ") + when(v.googleAgenda.last))}</p>
-        {v.sheetAccess && v.sheetResult && !v.sheetResult.ok && (
-          <small role="status">{v.sheetResult.message}</small>
-        )}
+        {v.googleAgenda?.error && <small role="status">{v.googleAgenda.error}</small>}
         <details>
           <summary>Critérios e alertas</summary>
           <Form
@@ -324,8 +313,8 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
           </Form>
         </details>
       </section>
-      <details className="box">
-        <summary>Reuniões · {range.length}</summary>
+      <section className="grid gap-3">
+        {!range.length && <p>Nenhuma reunião na Agenda da LaIA.</p>}
         <Pages
           items={range}
           render={(m) => {
@@ -349,22 +338,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
                 {!m.cancelled && !m.minutesSent && !v.me.trial &&
                   (m.sample || (m.end && Date.parse(m.end + ":00-03:00") <= now)) &&
                   <LocalMinutes key={m.id} id={m.id} viewer={v.me.id} />}
-                {m.googleEvent && !m.cancelled && (
-                  <section>
-                    <strong>Google Agenda</strong>
-                    {!!m.unmatched && <p>{m.unmatched} convite(s) sem vínculo único no cadastro.</p>}
-                    <p>{m.minutesStatus || (m.transcription === "enabled" ? "Transcrição automática ativada" :
-                      v.cloudMinutes && m.nativeMeet ? "Transcrição em nuvem configurada" :
-                      m.transcription === "unavailable" ? "Confira a licença e as permissões de transcrição no Meet" :
-                      !m.link ? "Chamada manual · sem link do Meet" :
-                      !m.nativeMeet || !v.googleAgenda?.settings ? "Ative a transcrição na sala do Meet" : "Aguardando configuração da sala")}</p>
-                  </section>
-                )}
-                {m.link && (
-                  <p>
-                    Última consulta {when(m.checked)} · Mínimo {m.minimum}%
-                  </p>
-                )}
+                {!m.cancelled && !!m.unmatched && <p>{m.unmatched} convite(s) sem vínculo único no cadastro.</p>}
                 {!m.cancelled && (
                   <>
                     {m.link && m.monitor && (
@@ -425,49 +399,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
                         </Form>
                       </details>
                     ))}
-                    {!m.sample && !m.eventId && (
-                      <details>
-                        <summary>Reagendar ou ajustar convocação</summary>
-                        <Form
-                          submit={(f) =>
-                            submit("reschedule", {
-                              people: f.getAll("people"),
-                            })(f)
-                          }
-                        >
-                          <Field
-                            name="link"
-                            type="url"
-                            label="Link do Google Meet"
-                            value={m.link}
-                          />
-                          <Field
-                            name="start"
-                            label="Início"
-                            type="datetime-local"
-                            required
-                            value={m.date + "T" + m.time}
-                          />
-                          <Field
-                            name="end"
-                            label="Término"
-                            type="datetime-local"
-                            required
-                            value={m.end}
-                          />
-                          <Multi
-                            name="people"
-                            label="Convocados"
-                            required
-                            options={v.people.filter(
-                              (p) => p.status === "ACTIVE",
-                            )}
-                            values={Object.keys(m.records)}
-                          />
-                          {reason}
-                        </Form>
-                      </details>
-                    )}
+                    {!m.googleEvent && (
                     <details>
                       <summary>Cancelar reunião</summary>
                       <Form
@@ -476,7 +408,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
                       >
                         {reason}
                       </Form>
-                    </details>
+                    </details>)}
                   </>
                 )}
                 {m.changes?.map((h, i) => (
@@ -488,7 +420,7 @@ export function Controls({ v, run, range }: Base & { range: Meeting[] }) {
             );
           }}
         />
-      </details>
+      </section>
     </>
   );
 }
