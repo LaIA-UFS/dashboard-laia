@@ -15,6 +15,8 @@ import {
   memberRow,
   marker,
   capacity,
+  restyle,
+  type SheetInfo,
 } from "./finance-sheet.ts";
 import type { State, User } from "./model.ts";
 
@@ -113,6 +115,13 @@ export async function connect(secret?: string) {
   );
   if (!safePermissions(file, allowed)) throw Error("sharing");
   return {
+    async design(): Promise<SheetInfo[]> {
+      const doc = await request(
+        base +
+          "?fields=sheets(properties(sheetId,title,gridProperties),bandedRanges(bandedRangeId,range),conditionalFormats,charts(chartId,spec))",
+      );
+      return doc.sheets;
+    },
     async tabs(): Promise<Tab[]> {
       const doc = await request(
         base + "?fields=properties(locale),sheets(properties(sheetId,title))",
@@ -202,7 +211,7 @@ export async function prepare(
         updateCells: {
           start: { sheetId: controlId(year), rowIndex: row, columnIndex: 0 },
           rows: [memberRow(key(u), u.name, row + 1)],
-          fields: "userEnteredValue,userEnteredFormat",
+          fields: "userEnteredValue,userEnteredFormat.numberFormat",
         },
       });
       rows.push([key(u), u.name]);
@@ -396,4 +405,40 @@ export async function confirmPayment(
       }
     });
   }
+}
+
+// Called only by the authenticated maintenance job, separately from billing.
+export async function applyFinanceDesign() {
+  const api = await connect((await readState()).meetToken);
+  const year = firstYear;
+  const before = await table(api, year);
+  const changes = restyle(year, await api.design());
+  await api.write(changes);
+  const sheets = (await api.design()).filter((s) =>
+    [title(year), "Análises " + year].includes(s.properties.title),
+  );
+  const verified =
+    sheets.length === 2 &&
+    sheets.every((s) => {
+      const grid = s.properties.gridProperties;
+      return (
+        !grid.frozenColumnCount && !grid.frozenRowCount && grid.hideGridlines
+      );
+    });
+  const unchanged =
+    JSON.stringify(before) === JSON.stringify(await table(api, year));
+  const totals = await api.rows("Análises " + year, "A5:I17");
+  const valid =
+    totals.length === 13 &&
+    totals.every(
+      (r) => r.length === 9 && r.slice(1).every((v) => typeof v === "number"),
+    );
+  if (!verified || !unchanged || !valid) throw Error("verification");
+  return {
+    verified,
+    unchanged,
+    valid,
+    charts: sheets.reduce((n, s) => n + (s.charts?.length ?? 0), 0),
+    rules: sheets.reduce((n, s) => n + (s.conditionalFormats?.length ?? 0), 0),
+  };
 }
