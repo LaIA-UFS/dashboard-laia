@@ -4,6 +4,10 @@ import { credentialVersion, isValidAdminSession } from "./credentials.ts";
 // This boundary precedes the resource and live-session checks inside each handler.
 const routes = new Map([
   ["GET /api/noticias", "public-news"],
+  ["GET /api/financeiro/sincronizar", "cron"],
+  ["GET /api/financeiro/repetir", "cron"],
+  ["GET /api/financeiro", "session"],
+  ["POST /api/financeiro/confirmar", "payment-link"],
   ["POST /api/blog", "session"],
   ["POST /api/conta", "account"],
   ["GET /api/meet", "oauth"],

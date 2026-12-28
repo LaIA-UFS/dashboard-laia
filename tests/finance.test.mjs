@@ -1,0 +1,166 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readState, transact } from "../lib/portal/store.ts";
+import {
+  runFinance,
+  confirmPayment,
+  reference,
+  period,
+  outstanding,
+  position,
+  active,
+} from "../lib/portal/finance.ts";
+import {
+  months,
+  title,
+  marker,
+  template,
+  paid,
+  due,
+} from "../lib/portal/finance-sheet.ts";
+import { apiPolicy } from "../lib/auth/api-policy.ts";
+import { verifyOrigin } from "../lib/portal/request.ts";
+
+for (const k of Object.keys(process.env))
+  if (/^(UPSTASH|KV_|VERCEL|NOTION_)/.test(k)) delete process.env[k];
+process.env.LAIA_DB_PATH = ":memory:";
+process.env.FINANCE_PIX = randomUUID();
+process.env.SESSION_SECRET = randomUUID();
+
+test("finance: regras, separação por ano e horário de Maceió", () => {
+  assert.equal(period(new Date("2027-01-01T02:59:59Z")), "2026-12");
+  assert.equal(period(new Date("2027-01-01T03:00:00Z")), "2027-01");
+  assert.equal(apiPolicy("GET", "/api/financeiro"), "session");
+  assert.equal(apiPolicy("GET", "/api/financeiro/confirmar"), "deny");
+  assert.equal(apiPolicy("GET", "/api/financeiro/sincronizar"), "cron");
+  assert.equal(apiPolicy("GET", "/api/financeiro/repetir"), "cron");
+  assert.throws(() =>
+    verifyOrigin(
+      new Request("https://example.org/api/financeiro/confirmar", {
+        headers: { origin: "https://example.net" },
+      }),
+    ),
+  );
+  for (const v of [
+    { id: "root" },
+    { local: true },
+    { trial: true },
+    { detached: true },
+    { status: "SUSPENDED" },
+  ])
+    assert.equal(active({ id: "fixture", status: "ACTIVE", ...v }), false);
+  const requests = template(2028, false);
+  assert.equal(requests.filter((r) => r.addChart).length, 2);
+  assert.equal(requests.filter((r) => r.addSheet).length, 2);
+  assert.equal(requests.filter((r) => r.addConditionalFormatRule).length, 2);
+  assert.ok(requests.some((r) => r.setDataValidation?.rule.strict));
+  assert.ok(!JSON.stringify(requests).includes("Pagamentos 2027"));
+});
+
+test("finance: fluxo anual, recusa de terceiros, baixa manual e reexecução", async () => {
+  await transact((s) => {
+    for (const id of ["a", "b", "c"])
+      s.users[id] = {
+        ...s.users.root,
+        id,
+        role: "MEMBER",
+        name: "Teste " + id,
+        contact: id + "@example.invalid",
+        pending: id === "b",
+        detached: id === "c",
+      };
+  });
+  const rows = [[null, null, marker(2027)], [], [], ["ID", "Nome", ...months]];
+  const api = {
+    tabs: async () => [{ sheetId: 0, title: title(2027) }],
+    rows: async (name) =>
+      name.startsWith("Análises")
+        ? Array.from({ length: 13 }, () => Array(9).fill(0))
+        : structuredClone(rows),
+    write: async (changes) => {
+      for (const {
+        updateCells: { start, rows: payload },
+      } of changes) {
+        const i = start.rowIndex;
+        rows[i] ??= [];
+        payload[0].values.forEach((v, j) => {
+          if (v.userEnteredValue?.stringValue)
+            rows[i][start.columnIndex + j] = v.userEnteredValue.stringValue;
+        });
+      }
+    },
+  };
+  const messages = [];
+  let reject = true;
+  const send = async (...m) => {
+    if (reject && m[0].startsWith("b")) throw Error("offline");
+    messages.push(m);
+  };
+  const sync = async (date) =>
+    runFinance(
+      await readState(),
+      new Date(date + "T12:00:00Z"),
+      send,
+      async () => api,
+    );
+  await sync("2026-12-28");
+  assert.equal(messages.length, 0);
+  assert.equal(rows.length, 6);
+  assert.equal(rows[4][2], undefined);
+  assert.equal((await sync("2027-01-01")).failed, 1);
+  reject = false;
+  await sync("2027-01-01");
+  await sync("2027-01-02");
+  assert.equal(messages.length, 2);
+  assert.ok(messages[0][2].includes(process.env.FINANCE_PIX));
+  assert.ok(messages[0][2].includes("R$ 3,50"));
+  const s = await readState(),
+    a = s.users.a,
+    b = s.users.b;
+  const ref = messages[0][4].split("#")[1];
+  assert.equal(ref, reference(a, "2027-01"));
+  await assert.rejects(confirmPayment(ref, "b", async () => api));
+  await assert.rejects(
+    confirmPayment(ref.replace("01.", "02."), "a", async () => api),
+  );
+  await assert.rejects(
+    confirmPayment(ref, "a", async () => {
+      throw Error("sharing");
+    }),
+  );
+  assert.equal(rows[4][2], due);
+  assert.equal(await confirmPayment(ref, "a", async () => api), true);
+  assert.equal(rows[4][2], paid);
+  assert.equal(rows[5][2], due);
+  rows[4][2] = due;
+  assert.equal(await confirmPayment(ref, "a", async () => api), false);
+  assert.equal(rows[4][2], due);
+  rows[5][2] = paid;
+  await sync("2027-02-01");
+  assert.equal(rows[5][2], paid);
+  assert.equal(rows[5][3], due);
+  assert.equal(messages.length, 4);
+  const old = rows[4][1];
+  rows[4][1] = "outro";
+  assert.throws(() => position(rows, a));
+  rows[4][1] = old;
+  const state = await readState();
+  assert.deepEqual(await outstanding(state, a, async () => api, "2027-02"), [
+    "2027-01",
+    "2027-02",
+  ]);
+  assert.deepEqual(
+    await outstanding(
+      state,
+      { ...b, pending: false },
+      async () => api,
+      "2027-02",
+    ),
+    ["2027-02"],
+  );
+  await assert.rejects(outstanding(state, b, async () => api, "2027-02"));
+  rows[4][2] = paid;
+  rows[4][3] = paid;
+  assert.deepEqual(await outstanding(state, a, async () => api, "2027-02"), []);
+});
