@@ -268,6 +268,10 @@ export type Job = {
   absenceWarning?: boolean;
 };
 export interface State {
+  finance?: {
+    until: number;
+    periods: Record<string,Record<string,{sent?:boolean;claimed?:number;used?:boolean;confirming?:number}>>;
+  };
   attendeeKey?: string;
   recallKey?: string;
   recallJobs?: Record<string, { meeting: string; at: number; provider?: 'attendee'; bot?: string }>;
