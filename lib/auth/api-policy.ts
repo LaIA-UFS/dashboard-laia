@@ -8,6 +8,8 @@ const routes = new Map([
   ["GET /api/financeiro/repetir", "cron"],
   ["GET /api/financeiro", "session"],
   ["POST /api/financeiro/confirmar", "payment-link"],
+  ["POST /api/ouvidoria/acesso", "session"],
+  ["POST /api/ouvidoria", "anonymous-ticket"],
   ["POST /api/blog", "session"],
   ["POST /api/conta", "account"],
   ["GET /api/meet", "oauth"],

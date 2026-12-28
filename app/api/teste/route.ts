@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     status: 303,
     headers: {
       Location:
-        role === "EXIT" ? "/gestao" : role === "MEMBER" ? "/tarefas" : "/",
+        role === "EXIT" ? "/gestao" : ["MEMBER","DUE","ASSOCIATE","MARKETING"].includes(role) ? "/tarefas" : "/",
       "Cache-Control": "no-store",
     },
   });

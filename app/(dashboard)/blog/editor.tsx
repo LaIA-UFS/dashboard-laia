@@ -27,7 +27,7 @@ const button =
 const primary = button.replace("bg-secondary", "bg-primary text-white");
 const site = "https://laia-portal.vercel.app/#/blog";
 
-export default function Editor({ initial }: { initial: News[] }) {
+export default function Editor({ initial, simulation=false }: { initial: News[]; simulation?:boolean }) {
   const [list, setList] = useState(initial);
   const [editing, setEditing] = useState<News | null>(null);
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
@@ -67,6 +67,7 @@ export default function Editor({ initial }: { initial: News[] }) {
   }
 
   async function submit(form: FormData, item: News | null, remove = false) {
+    if(simulation){setMessage("Simulação concluída. A notícia não foi publicada.");return;}
     if (
       busy ||
       !confirm(
@@ -353,7 +354,7 @@ export default function Editor({ initial }: { initial: News[] }) {
                   ? "Salvando…"
                   : editing
                     ? "Publicar alterações"
-                    : "Publicar no site"}
+                    : simulation?"Simular publicação":"Publicar no site"}
               </button>
               <button
                 type="button"

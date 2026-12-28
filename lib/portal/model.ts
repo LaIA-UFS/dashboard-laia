@@ -294,7 +294,7 @@ export interface State {
   users: Record<string, User>;
   teams: string[];
   projects: ProjectRef[];
-  sessions: Record<string, { user: string; expires: number }>;
+  sessions: Record<string, { user: string; expires: number; preview?:string }>;
   attempts: Record<string, { count: number; expires: number }>;
   used: string[];
   tasks: Task[];

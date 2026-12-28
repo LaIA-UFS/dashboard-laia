@@ -24,13 +24,6 @@ export async function deliver(
   pdf?: { filename: string; content: Buffer },
 ) {
   if (pdf && to !== "laia@dcomp.ufs.br") throw Error("Destinatário inválido para ata");
-  const {
-    GOOGLE_CLIENT_ID: clientId,
-    GOOGLE_CLIENT_SECRET: clientSecret,
-    GOOGLE_REFRESH_TOKEN: refreshToken,
-  } = process.env;
-  if (!clientId || !clientSecret || !refreshToken)
-    throw Error("Google Workspace indisponível");
   if (!/^[^\s@<>,;:"]+@[^\s@<>,;:"]+$/.test(to))
     throw Error("Destinatário inválido");
   const transport = createTransport({
@@ -59,6 +52,39 @@ export async function deliver(
       footer.replace("\n", "<br>") +
       "</p></main>",
   });
+  return sendMime(message.message);
+}
+
+// One institutional message for both recipients. No user headers, reply-to,
+// identifiers, tracking links or attachments are accepted from the form.
+export async function deliverAnonymous(text: string, team: string, copy?: string) {
+  if (ADMIN_EMAIL !== "laia@dcomp.ufs.br") throw Error("Remetente indisponível");
+  const transport = createTransport({streamTransport:true,buffer:true,newline:"windows"});
+  const body = [
+    "Ouvidoria anônima da LaIA",
+    "Para a Diretoria Executiva"+(team?" e o Diretor de "+team:""),
+    "",
+    "Relato confidencial. Preserve o anonimato de quem escreveu.",
+    "",
+    text,
+  ].join("\n");
+  const message=await transport.sendMail({
+    from:{name:"Ouvidoria da LaIA",address:ADMIN_EMAIL},
+    to:ADMIN_EMAIL,cc:copy,subject:"[LaIA] Ouvidoria · Mensagem anônima",
+    text:body,disableFileAccess:true,disableUrlAccess:true,
+  });
+  return sendMime(message.message);
+}
+
+async function sendMime(bytes: unknown) {
+  if(!Buffer.isBuffer(bytes))throw Error("E-mail indisponível");
+  const {
+    GOOGLE_CLIENT_ID: clientId,
+    GOOGLE_CLIENT_SECRET: clientSecret,
+    GOOGLE_REFRESH_TOKEN: refreshToken,
+  } = process.env;
+  if (!clientId || !clientSecret || !refreshToken)
+    throw Error("Google Workspace indisponível");
   const auth = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     redirect: "error",
@@ -86,7 +112,7 @@ export async function deliver(
         Authorization: "Bearer " + token,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ raw: message.message.toString("base64url") }),
+      body: JSON.stringify({ raw: bytes.toString("base64url") }),
     },
   );
   if (!response.ok || !(await response.json()).id)

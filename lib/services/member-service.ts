@@ -191,7 +191,7 @@ export const getDashboardData = cache(async (): Promise<DashboardData> => {
           },
         }
       : await readDatabase();
-    const storage = user.role === "EXECUTIVE" ? getResponseStoreConfig() : null;
+    const storage = !user.trial && user.role === "EXECUTIVE" ? getResponseStoreConfig() : null;
     let formsStatus: "connected" | "unavailable" | "unconfigured" = storage
       ? "connected"
       : "unconfigured";
