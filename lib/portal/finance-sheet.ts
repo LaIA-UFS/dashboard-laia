@@ -28,11 +28,15 @@ function rgb(hex: string) {
   );
   return { red, green, blue };
 }
-const purple = "382776",
-  navy = "151529",
-  blue = "3545CC",
-  green = "09795D",
-  red = "AD2846";
+const purple = "603BD5",
+  navy = "090915",
+  blue = "3041D5",
+  green = "70EAC2",
+  red = "FF9BAC",
+  ink = "F4F4FF",
+  lilac = "C1B5FF",
+  stripe = ["121225", "1B1B34"],
+  font = "Space Grotesk";
 const money = { type: "CURRENCY", pattern: '"R$ "0.00' };
 const rate = { type: "PERCENT", pattern: "0.0%" };
 function cell(value: string, bg = navy, size = 11) {
@@ -56,9 +60,9 @@ function formula(value: string, format?: typeof money) {
     userEnteredValue: { formulaValue: "=" + value },
     userEnteredFormat: {
       numberFormat: format,
-      backgroundColor: rgb("F1F4FF"),
+      backgroundColor: rgb(stripe[0]),
       horizontalAlignment: "CENTER",
-      textFormat: { foregroundColor: rgb("1D2350"), bold: true },
+      textFormat: { foregroundColor: rgb(ink), bold: true },
     },
   };
 }
@@ -92,7 +96,7 @@ export function template(year: number, initial: boolean) {
     startColumnIndex: c,
     endColumnIndex: last,
   });
-  for (const [id, name, count, cols, freeze] of [
+  for (const [id, name, count, cols, startCol] of [
     [sheetId, title(year), capacity + 4, 16, 2],
     [stats, "Análises " + year, 54, 9, 1],
   ] as const) {
@@ -102,8 +106,8 @@ export function template(year: number, initial: boolean) {
       gridProperties: {
         rowCount: count,
         columnCount: cols,
-        frozenRowCount: 4,
-        frozenColumnCount: freeze,
+        frozenRowCount: 0,
+        frozenColumnCount: 0,
         hideGridlines: true,
       },
       tabColor: rgb(id === stats ? purple : blue),
@@ -118,24 +122,6 @@ export function template(year: number, initial: boolean) {
           }
         : { addSheet: { properties } },
     );
-    const width = (
-      startIndex: number,
-      endIndex: number,
-      pixelSize: number,
-      dimension = "COLUMNS",
-    ) =>
-      requests.push({
-        updateDimensionProperties: {
-          range: { sheetId: id, dimension, startIndex, endIndex },
-          properties: { pixelSize },
-          fields: "pixelSize",
-        },
-      });
-    width(0, cols, 124);
-    width(freeze - 1, freeze, id === stats ? 150 : 275);
-    width(0, count, 30, "ROWS");
-    width(0, 1, 48, "ROWS");
-    width(3, 4, 48, "ROWS");
     function line(r: number, values: unknown[], start = 0) {
       requests.push({
         updateCells: {
@@ -145,21 +131,20 @@ export function template(year: number, initial: boolean) {
         },
       });
     }
-    // Do not merge across the frozen column boundary.
     for (const [i, text] of [
       id === stats ? "Sustentabilidade financeira · " + year : marker(year),
       id === stats
         ? "Valores registrados por declaração ou ajuste manual · R$ 3,50 por contribuição"
         : "Selecione Pago ou Inadimplente · Células vazias não entram no cálculo",
     ].entries()) {
-      line(i, [cell(i ? "LaIAMAP" : "LaIA", navy, 13)], freeze - 1);
+      line(i, [cell(i ? "LaIAMAP" : "LaIA", navy, 13)], startCol - 1);
       requests.push({
         mergeCells: {
-          range: range(id, i, i + 1, freeze, cols),
+          range: range(id, i, i + 1, startCol, cols),
           mergeType: "MERGE_ALL",
         },
       });
-      line(i, [cell(text, i ? purple : navy, i ? 10 : 15)], freeze);
+      line(i, [cell(text, i ? purple : navy, i ? 10 : 15)], startCol);
     }
     if (id === sheetId) {
       line(
@@ -196,15 +181,15 @@ export function template(year: number, initial: boolean) {
           bandedRange: {
             range: range(id, 4, count, 1, 14),
             rowProperties: {
-              firstBandColor: rgb("F5F7FF"),
-              secondBandColor: rgb("E9EDFA"),
+              firstBandColor: rgb(stripe[0]),
+              secondBandColor: rgb(stripe[1]),
             },
           },
         },
       });
       for (const [value, bg, fg] of [
-        [paid, "CCF5E8", green],
-        [due, "FFE0E5", red],
+        [paid, "0D3938", green],
+        [due, "481F36", red],
       ]) {
         requests.push({
           addConditionalFormatRule: {
@@ -285,6 +270,14 @@ export function template(year: number, initial: boolean) {
             chart: {
               spec: {
                 title: label,
+                fontName: font,
+                backgroundColor: rgb("F1F0FF"),
+                titleTextFormat: {
+                  fontFamily: font,
+                  bold: true,
+                  fontSize: 15,
+                  foregroundColor: rgb("262050"),
+                },
                 basicChart: {
                   chartType: i ? "LINE" : "COLUMN",
                   legendPosition: i ? "NO_LEGEND" : "BOTTOM_LEGEND",
@@ -293,7 +286,7 @@ export function template(year: number, initial: boolean) {
                   series: indices.map((c, j) => ({
                     series: data(c),
                     targetAxis: "LEFT_AXIS",
-                    color: rgb(i ? red : j ? green : blue),
+                    color: rgb(i ? purple : j ? blue : "AC98F8"),
                   })),
                 },
               },
@@ -324,5 +317,258 @@ export function template(year: number, initial: boolean) {
       });
     }
   }
-  return requests;
+  return [...requests, ...visualRequests(year)];
+}
+
+// Styling is independent of the ledger. No value, validation or protection fields.
+function visualRequests(year: number) {
+  const changes: unknown[] = [];
+  const control = controlId(year);
+  for (const sheetId of [control, year * 10 + 1]) {
+    const payments = sheetId === control,
+      end = payments ? 16 : 9,
+      start = payments ? 2 : 1,
+      height = payments ? capacity + 4 : 54;
+    const range = (r: number, to: number, c: number, last: number) => ({
+      sheetId,
+      startRowIndex: r,
+      endRowIndex: to,
+      startColumnIndex: c,
+      endColumnIndex: last,
+    });
+    changes.push({
+      updateSheetProperties: {
+        properties: {
+          sheetId,
+          gridProperties: {
+            frozenRowCount: 0,
+            frozenColumnCount: 0,
+            hideGridlines: true,
+          },
+          tabColor: rgb(payments ? blue : purple),
+        },
+        fields:
+          "gridProperties.frozenRowCount,gridProperties.frozenColumnCount,gridProperties.hideGridlines,tabColor",
+      },
+    });
+    function size(
+      dimension: string,
+      startIndex: number,
+      endIndex: number,
+      pixelSize: number,
+    ) {
+      changes.push({
+        updateDimensionProperties: {
+          range: { sheetId, dimension, startIndex, endIndex },
+          properties: { pixelSize },
+          fields: "pixelSize",
+        },
+      });
+    }
+    size("COLUMNS", start, end, payments ? 136 : 128);
+    size("COLUMNS", start - 1, start, payments ? 300 : 162);
+    size("ROWS", 0, height, 32);
+    size("ROWS", 0, 1, 56);
+    size("ROWS", 1, 2, 34);
+    size("ROWS", 2, 3, 10);
+    size("ROWS", 3, 4, 43);
+    function paint(
+      r: number,
+      to: number,
+      c: number,
+      last: number,
+      bg: string | null,
+      fg: string,
+      px = 11,
+      bold = false,
+      align = "CENTER",
+    ) {
+      const userEnteredFormat = {
+        ...(bg ? { backgroundColor: rgb(bg) } : {}),
+        textFormat: {
+          fontFamily: font,
+          fontSize: px,
+          bold,
+          foregroundColor: rgb(fg),
+        },
+        verticalAlignment: "MIDDLE",
+        horizontalAlignment: align,
+        wrapStrategy: "WRAP",
+      };
+      changes.push({
+        repeatCell: {
+          range: range(r, to, c, last),
+          cell: { userEnteredFormat },
+          fields: Object.keys(userEnteredFormat)
+            .map((k) => "userEnteredFormat." + k)
+            .join(","),
+        },
+      });
+    }
+    paint(0, 1, start - 1, start, blue, ink, 23, true);
+    paint(1, 2, start - 1, start, "29216A", "DFDAFF", 10, true);
+    paint(0, 1, start, end, navy, ink, 18, true, "LEFT");
+    paint(1, 2, start, end, navy, lilac, 10, false, "LEFT");
+    paint(2, 3, 0, end, navy, ink);
+    paint(3, 4, 0, end, blue, ink, 10, true);
+    if (payments) {
+      paint(3, 4, 14, 16, purple, ink, 10, true);
+      paint(4, height, 1, 2, null, ink, 10, true, "LEFT");
+      paint(4, height, 2, 14, null, lilac, 10);
+      paint(4, height, 14, 15, "122733", green, 11, true);
+      paint(4, height, 15, 16, "301A31", red, 11, true);
+    } else {
+      paint(3, 4, 6, 9, purple, ink, 10, true);
+      for (let i = 4; i < 16; i++) {
+        const bg = stripe[i % 2];
+        paint(i, i + 1, 0, 9, bg, ink);
+        paint(i, i + 1, 0, 1, "27234D", ink, 11, true);
+        paint(i, i + 1, 4, 5, bg, green, 11, true);
+        paint(i, i + 1, 5, 6, bg, red, 11, true);
+        paint(i, i + 1, 6, 7, bg, lilac, 11, true);
+      }
+      paint(16, 17, 0, 9, purple, ink, 12, true);
+      size("ROWS", 16, 17, 46);
+      paint(17, height, 0, 9, navy, ink);
+    }
+  }
+  return changes;
+}
+
+export type SheetInfo = {
+  properties: {
+    sheetId?: number;
+    title: string;
+    gridProperties: {
+      frozenColumnCount?: number;
+      frozenRowCount?: number;
+      hideGridlines?: boolean;
+    };
+  };
+  bandedRanges?: {
+    bandedRangeId: number;
+    range: {
+      startRowIndex?: number;
+      startColumnIndex?: number;
+      endColumnIndex?: number;
+    };
+  }[];
+  conditionalFormats?: {
+    booleanRule?: { condition?: { values?: { userEnteredValue: string }[] } };
+    ranges?: {
+      startRowIndex?: number;
+      startColumnIndex?: number;
+      endColumnIndex?: number;
+    }[];
+  }[];
+  charts?: {
+    chartId: number;
+    spec: {
+      title?: string;
+      basicChart?: {
+        series?: { color?: ReturnType<typeof rgb>; colorStyle?: unknown }[];
+      };
+    };
+  }[];
+};
+export function restyle(year: number, info: SheetInfo[]) {
+  const changes = visualRequests(year);
+  const payments = info.find(
+    (s) =>
+      (s.properties.sheetId ?? 0) === controlId(year) &&
+      s.properties.title === title(year),
+  );
+  const stats = info.find(
+    (s) =>
+      s.properties.sheetId === year * 10 + 1 &&
+      s.properties.title === "Análises " + year,
+  );
+  if (!payments || !stats) throw Error("header");
+  for (const band of payments.bandedRanges ?? []) {
+    const a = band.range;
+    if (
+      a.startRowIndex !== 4 ||
+      a.startColumnIndex !== 1 ||
+      a.endColumnIndex !== 14
+    )
+      continue;
+    changes.push({
+      updateBanding: {
+        bandedRange: {
+          bandedRangeId: band.bandedRangeId,
+          rowProperties: {
+            firstBandColorStyle: { rgbColor: rgb(stripe[0]) },
+            secondBandColorStyle: { rgbColor: rgb(stripe[1]) },
+          },
+        },
+        fields:
+          "rowProperties.firstBandColorStyle,rowProperties.secondBandColorStyle",
+      },
+    });
+  }
+  payments.conditionalFormats?.forEach((rule, index) => {
+    const value = rule.booleanRule?.condition?.values?.[0]?.userEnteredValue;
+    const area = rule.ranges?.[0];
+    if (
+      (value !== paid && value !== due) ||
+      area?.startRowIndex !== 4 ||
+      area.startColumnIndex !== 2 ||
+      area.endColumnIndex !== 14
+    )
+      return;
+    changes.push({
+      updateConditionalFormatRule: {
+        sheetId: controlId(year),
+        index,
+        rule: {
+          ...rule,
+          booleanRule: {
+            ...rule.booleanRule,
+            format: {
+              backgroundColor: rgb(value === paid ? "0D3938" : "481F36"),
+              textFormat: {
+                bold: true,
+                foregroundColor: rgb(value === paid ? green : red),
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+  for (const chart of stats.charts ?? []) {
+    if (
+      ![
+        "Arrecadação mensal · previsto e registrado (R$)",
+        "Evolução da inadimplência (%)",
+      ].includes(chart.spec.title ?? "")
+    )
+      continue;
+    const spec = structuredClone(chart.spec);
+    const series = spec.basicChart?.series;
+    if (!series) continue;
+    series.forEach((item, i) => {
+      delete item.color;
+      item.colorStyle = {
+        rgbColor: rgb(series.length === 1 ? purple : i ? blue : "AC98F8"),
+      };
+    });
+    changes.push({
+      updateChartSpec: {
+        chartId: chart.chartId,
+        spec: {
+          ...spec,
+          fontName: font,
+          backgroundColorStyle: { rgbColor: rgb("F1F0FF") },
+          titleTextFormat: {
+            fontFamily: font,
+            fontSize: 15,
+            bold: true,
+            foregroundColor: rgb("262050"),
+          },
+        },
+      },
+    });
+  }
+  return changes;
 }

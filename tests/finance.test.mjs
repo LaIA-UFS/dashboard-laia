@@ -16,6 +16,7 @@ import {
   title,
   marker,
   template,
+  restyle,
   paid,
   due,
 } from "../lib/portal/finance-sheet.ts";
@@ -163,4 +164,57 @@ test("finance: fluxo anual, recusa de terceiros, baixa manual e reexecução", a
   rows[4][2] = paid;
   rows[4][3] = paid;
   assert.deepEqual(await outstanding(state, a, async () => api, "2027-02"), []);
+});
+
+test("visual financeiro: descongela as duas abas sem alterar pagamentos, fórmulas ou proteções", () => {
+  const created = template(2028, false);
+  const tabs = created
+    .filter((x) => x.addSheet)
+    .map((x) => x.addSheet.properties);
+  for (const t of tabs) {
+    assert.equal(t.gridProperties.frozenRowCount, 0);
+    assert.equal(t.gridProperties.frozenColumnCount, 0);
+  }
+  const changes = restyle(2027, [
+    {
+      properties: { title: title(2027) },
+      bandedRanges: [
+        {
+          bandedRangeId: 12,
+          range: { startRowIndex: 4, startColumnIndex: 1, endColumnIndex: 14 },
+        },
+      ],
+      conditionalFormats: created
+        .filter((x) => x.addConditionalFormatRule)
+        .map((x) => x.addConditionalFormatRule.rule),
+    },
+    {
+      properties: { sheetId: 20271, title: "Análises 2027" },
+      charts: created
+        .filter((x) => x.addChart)
+        .map((x, i) => ({ chartId: i + 1, spec: x.addChart.chart.spec })),
+    },
+  ]);
+  assert.equal(changes.filter((x) => x.updateSheetProperties).length, 2);
+  assert.equal(changes.filter((x) => x.updateChartSpec).length, 2);
+  assert.equal(changes.filter((x) => x.updateBanding).length, 1);
+  assert.equal(changes.filter((x) => x.updateConditionalFormatRule).length, 2);
+  for (const change of changes) {
+    assert.ok(
+      [
+        "updateSheetProperties",
+        "updateDimensionProperties",
+        "repeatCell",
+        "updateBanding",
+        "updateChartSpec",
+        "updateConditionalFormatRule",
+      ].includes(Object.keys(change)[0]),
+    );
+    if (change.repeatCell)
+      assert.doesNotMatch(
+        change.repeatCell.fields,
+        /userEnteredValue|numberFormat|dataValidation/,
+      );
+  }
+  assert.throws(() => restyle(2027, []));
 });

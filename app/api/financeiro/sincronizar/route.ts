@@ -1,5 +1,5 @@
 import { freshState } from "@/lib/portal/directory";
-import { runFinance } from "@/lib/portal/finance";
+import { runFinance, applyFinanceDesign } from "@/lib/portal/finance";
 export const maxDuration = 180;
 export async function GET(request: Request) {
   const headers = { "Cache-Control": "private, no-store" };
@@ -10,6 +10,8 @@ export async function GET(request: Request) {
     return new Response(null, { status: 401, headers });
   try {
     if (process.env.VERCEL_ENV !== "production") throw Error("environment");
+    if (new URL(request.url).searchParams.get("layout") === "2027")
+      return Response.json(await applyFinanceDesign(), { headers });
     const result = await runFinance(await freshState());
     return Response.json(result, {
       headers,
@@ -18,7 +20,7 @@ export async function GET(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     const reason =
-      /^(?:environment|occupied|capacity|header|formulas|identity|sharing|locale|roster|Sheets \d{3} (?:requests\[\d+\])?)$/.test(
+      /^(?:environment|verification|occupied|capacity|header|formulas|identity|sharing|locale|roster|Sheets \d{3} (?:requests\[\d+\])?)$/.test(
         message,
       )
         ? message
