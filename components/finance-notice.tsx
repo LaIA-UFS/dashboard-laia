@@ -2,14 +2,20 @@
 import { useState, useEffect } from "react";
 import { X, Copy } from "lucide-react";
 
-export default function FinanceNotice() {
+export default function FinanceNotice({
+  simulation = false,
+}: {
+  simulation?: boolean;
+}) {
   const [data, setData] = useState<{ months: string[]; pix: string } | null>(
-    null,
+    simulation
+      ? { months: ["Janeiro de 2027"], pix: "SIMULAÇÃO · NÃO FAÇA PAGAMENTO" }
+      : null,
   );
   const [closed, setClosed] = useState(false);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
-    if (closed) return;
+    if (closed || simulation) return;
     const controller = new AbortController();
     let busy = false,
       last = 0;
@@ -41,7 +47,7 @@ export default function FinanceNotice() {
       window.removeEventListener("focus", update);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [closed]);
+  }, [closed, simulation]);
   if (!data || closed) return null;
   return (
     <aside
@@ -74,6 +80,7 @@ export default function FinanceNotice() {
       <button
         type="button"
         className="mt-3 flex w-full items-center gap-2 rounded-lg bg-black/25 p-3 text-left"
+        disabled={simulation}
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(data.pix);
@@ -84,7 +91,11 @@ export default function FinanceNotice() {
         }}
       >
         <span className="min-w-0 flex-1">
-          {copied ? "Chave copiada" : "Copiar chave Pix"}
+          {simulation
+            ? "Chave Pix fictícia"
+            : copied
+              ? "Chave copiada"
+              : "Copiar chave Pix"}
           <span className="block select-all font-mono text-xs wrap-anywhere">
             {data.pix}
           </span>

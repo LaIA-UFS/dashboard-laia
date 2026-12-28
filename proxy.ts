@@ -31,6 +31,7 @@ export const config = {
     "/desempenho/:path*",
     "/notificacoes/:path*",
     "/blog/:path*",
+    "/ouvidoria/:path*",
     "/frequencia/:path*",
     "/gestao/:path*",
     "/",

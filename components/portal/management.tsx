@@ -8,7 +8,8 @@ import {
 } from "./frequency-tools";
 import { SlidersHorizontal, CalendarCheck } from "lucide-react";
 import { Individual, Controls, Evidence, Reports } from "./attendance";
-import { defaults, canRecordAttendance } from "@/lib/portal/model";
+import {president,profiles,showAttendance} from "@/lib/portal/previews";
+import { defaults } from "@/lib/portal/model";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -66,7 +67,7 @@ function History({ v, p }: { v: View; p: Person }) {
   );
   return (
     <>
-      {canRecordAttendance(v.me) && (<>
+      {showAttendance(v.me) && (<>
         <Summary v={v} p={p} />
         <details>
           <summary>Reuniões</summary>
@@ -134,18 +135,6 @@ export function Management({ v, run, target }: Props) {
     <>
       <div className="bar">
         <h1>Gestão de membros</h1>
-        <form
-          method="post"
-          action="/api/teste"
-          className="flex flex-wrap gap-2"
-        >
-          <button name="role" value="MEMBER" className="btn">
-            Membro Teste
-          </button>
-          <button name="role" value="DIRECTOR" className="btn">
-            Diretor Teste
-          </button>
-        </form>
         <div className="flex flex-wrap gap-2">
           <button
             className="btn"
@@ -162,6 +151,30 @@ export function Management({ v, run, target }: Props) {
           </button>
         </div>
       </div>
+      {!v.me.trial && (president(v.me) ? (
+        <form method="post" action="/api/teste" className="box grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <label className="min-w-0">Visualizar como
+            <select name="role" className="w-full min-w-0">
+              {profiles(v.people).map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+          <button className="btn primary" type="submit">Abrir simulação</button>
+          <small className="sm:col-span-2">Dados fictícios. Nenhuma conta real será alterada e nenhum e-mail será enviado.</small>
+        </form>
+      ) : (
+        <form
+          method="post"
+          action="/api/teste"
+          className="flex flex-wrap gap-2"
+        >
+          <button name="role" value="MEMBER" className="btn">
+            Membro Teste
+          </button>
+          <button name="role" value="DIRECTOR" className="btn">
+            Diretor Teste
+          </button>
+        </form>
+      ))}
       <p className="box">
         Os integrantes podem solicitar acesso em “Criar conta” na tela de login.{" "}
         <Link className="underline" href="/notificacoes">

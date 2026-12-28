@@ -8,12 +8,13 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { user } = await requireUser();
+  const { user,preview } = await requireUser();
   const collapsed =
     (await cookies()).get("laia-sidebar")?.value === "collapsed";
   return (
-    <AppFrame user={user} initiallyCollapsed={collapsed}>
+    <AppFrame previewLabel={preview?.label} user={user} initiallyCollapsed={collapsed}>
       {children}
+      {preview?.due && <FinanceNotice simulation/>}
       {!user.trial && user.id !== "root" && <FinanceNotice key={user.id} />}
     </AppFrame>
   );

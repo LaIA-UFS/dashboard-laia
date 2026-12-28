@@ -1,3 +1,4 @@
+import {showAttendance} from "@/lib/portal/previews";
 import { canRecordAttendance } from "@/lib/portal/model";
 import { fileTicket, verifyTicket } from "@/lib/portal/download";
 import { verifyOrigin, readForm } from "@/lib/portal/request";
@@ -66,11 +67,12 @@ export async function GET(request: Request) {
       });
     }
     const section = query.get("section") || "contador";
-    if (section === "frequencia" && !canRecordAttendance(session.user))
+    if (section === "frequencia" && !showAttendance(session.user))
       throw new Problem();
     const fetchView = (s: typeof session.state) => {
       const user = current(s, session.sid);
       const view = projectView(s, user, section);
+      if(session.trial)view.me.trial=true;
       return section === "contador"
         ? { unread: view.unread, user: user.id }
         : view;

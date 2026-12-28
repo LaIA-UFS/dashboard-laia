@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import type { Person } from "@/lib/portal/model";
 import "./sidebar.css";
 import { Install } from "./install";
-import { roles, canRecordAttendance } from "@/lib/portal/model";
+import { roles } from "@/lib/portal/model";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Bell,
@@ -23,8 +23,9 @@ import {
   Menu,
   LogOut,
   Newspaper,
+  MessagesSquare,
 } from "lucide-react";
-import { canPublishNews } from "@/lib/portal/model";
+import {showBlog,showAttendance} from "@/lib/portal/previews";
 
 import { logout } from "@/app/login/actions";
 import {
@@ -44,7 +45,8 @@ function items(user: Person) {
       icon: ListChecks,
     },
     { href: "/calendario", label: "Calendário", icon: CalendarDays },
-    ...(canPublishNews(user) ? [{ href: "/blog", label: "Blog da LaIA", icon: Newspaper }] : []),
+    ...(showBlog(user) ? [{ href: "/blog", label: "Blog da LaIA", icon: Newspaper }] : []),
+    { href: "/ouvidoria", label: "Ouvidoria", icon: MessagesSquare },
     { href: "/perfil", label: "Meu perfil", icon: UserRound },
     { href: "/notificacoes", label: "Notificações", icon: Bell },
     ...(user.role === "MEMBER"
@@ -58,7 +60,7 @@ function items(user: Person) {
     ...(user.role === "EXECUTIVE"
       ? [{ href: "/gestao", label: "Gestão de membros", icon: UserCog }]
       : []),
-    ...(canRecordAttendance(user)
+    ...(showAttendance(user)
       ? [{ href: "/frequencia", label: "Frequência", icon: CalendarDays }]
       : []),
   ].sort((a, b) => Number(b.href === "/") - Number(a.href === "/"));
@@ -130,10 +132,12 @@ export function AppFrame({
   user,
   children,
   initiallyCollapsed = false,
+  previewLabel,
 }: {
   user: Person;
   children: ReactNode;
   initiallyCollapsed?: boolean;
+  previewLabel?:string;
 }) {
   const [collapsed, setCollapsed] = useState(initiallyCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -339,7 +343,7 @@ export function AppFrame({
             className="flex flex-wrap items-center gap-3 border-b border-violet-400/30 bg-violet-500/15 px-4 py-2 text-sm"
           >
             <strong>
-              {user.role === "MEMBER" ? "Membro Teste" : "Diretor Teste"}
+              Simulação · {previewLabel}
             </strong>
             <span className="text-xs">Ambiente isolado · Sem envios reais</span>
             <button
@@ -354,7 +358,7 @@ export function AppFrame({
               name="role"
               value="EXIT"
             >
-              Voltar à Executiva
+              Voltar à gestão
             </button>
           </form>
         )}

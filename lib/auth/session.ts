@@ -38,7 +38,7 @@ function options(): SessionOptions {
 import { current, identity, Problem } from "../portal/accounts";
 import { freshState } from "../portal/directory";
 import { transact, readState } from "../portal/store";
-import { trialScope, switchTrial } from "../portal/trial";
+import { trialScope, switchTrial, previewSession } from "../portal/trial";
 
 export const getSession = cache(async () => {
   const session = await getIronSession<AdminSession>(
@@ -59,9 +59,10 @@ export const getSession = cache(async () => {
       const trial = trialScope(state, session.sid);
       const isolated = await readState(trial);
       const user = current(isolated, session.trialSid);
-      if (user.role === "EXECUTIVE") return null;
+      const preview=previewSession(state,session.sid,isolated,session.trialSid);
       return {
         sid: session.trialSid,
+        preview,
         user: { ...identity(user), trial: true },
         state: isolated,
         trial,
@@ -80,7 +81,7 @@ export const getSession = cache(async () => {
 });
 export async function getAdminSession() {
   const session = await getSession();
-  return session?.user.role === "EXECUTIVE" ? session : null;
+  return session?.user.role === "EXECUTIVE" && !session.trial ? session : null;
 }
 export async function requireUser() {
   const session = await getSession();
