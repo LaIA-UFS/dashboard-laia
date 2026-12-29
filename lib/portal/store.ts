@@ -54,6 +54,13 @@ async function redis(args: (string | number)[]) {
   if (data.error || !("result" in data)) throw Error("Falha de persistência");
   return data.result;
 }
+// Server-only access for scheduled maintenance. Never accept request-supplied commands.
+export function maintenanceStore(){
+ const config=getResponseStoreConfig();
+ const members=getNotionConfig().members;
+ if(process.env.VERCEL_ENV!=="production"||!config||!/^[a-f0-9]{32}$/i.test(members.replaceAll("-",""))||!/^[a-f0-9-]+$/i.test(members))throw Error("Manutenção indisponível");
+ return {run:redis,portal:prefix(),forms:config.prefix+":"+members.replaceAll("-","").toLowerCase()+":"};
+}
 export async function readValue(
   id: string,
   trial?: string,
@@ -166,6 +173,7 @@ return 1`;
 type Blobs = Record<string, string | null>;
 // Commit metadata, receipts and private files together only if the read version is still current.
 async function save(s: State, files: Blobs, trial?: string, base?: Snapshot) {
+  if (trial) s.trialWrite=Date.now();
   const key = prefix(trial) + "state";
   const previous = s.rev++;
   const remove: string[] = [],

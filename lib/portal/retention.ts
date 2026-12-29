@@ -1,3 +1,4 @@
+import {recordCleanup} from "./capacity.ts";
 import type { State } from "./model.ts";
 import { transact } from "./store.ts";
 
@@ -51,6 +52,8 @@ export async function collectExpired(now = Date.now()) {
   return transact(s => {
     const before = Buffer.byteLength(JSON.stringify(s));
     purgeExpired(s, now);
-    return Math.max(0, before - Buffer.byteLength(JSON.stringify(s)));
+    const reclaimed=Math.max(0, before - Buffer.byteLength(JSON.stringify(s)));
+    if(reclaimed)recordCleanup(s,now,reclaimed);
+    return reclaimed;
   });
 }

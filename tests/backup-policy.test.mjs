@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { privatePath } from "../scripts/private-path.mjs";
 
-const backups = ["snapshot.rdb", "cache/arquivo.DpApi", "db2/arquivo.rdb.gz", "user.rdb.dpapi", "tmp/file.DPAPI.old"];
+const backups = ["backup.laia", "tmp/archive.LAIA.1", "snapshot.rdb", "cache/arquivo.DpApi", "db2/arquivo.rdb.gz", "user.rdb.dpapi", "tmp/file.DPAPI.old"];
 const scanner = resolve("scripts/check-security.mjs");
 
 test("cópias Redis e DPAPI ficam fora do Git e do envio à Vercel", () => {
@@ -19,7 +19,7 @@ test("cópias Redis e DPAPI ficam fora do Git e do envio à Vercel", () => {
     // O empacotamento remoto pode omitir os próprios arquivos de exclusão.
     if (!existsSync(file) && !existsSync(".git")) continue;
     const lines = readFileSync(file, "utf8").split(/\r?\n/);
-    for (const rule of ["*.rdb", "*.dpapi", "*.rdb.*", "*.dpapi.*"])
+    for (const rule of ["*.laia", "*.laia.*", "*.rdb", "*.dpapi", "*.rdb.*", "*.dpapi.*"])
       assert.ok(lines.includes(rule));
   }
 });

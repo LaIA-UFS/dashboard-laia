@@ -1,3 +1,4 @@
+import {bulkBlocked} from "./capacity.ts";
 import { defaults } from "./model.ts";
 import { eligible, update, applySample, endOf } from "./attendance.ts";
 import { ledger, preserve, refreshScores } from "./performance.ts";
@@ -258,6 +259,8 @@ export async function mutate(
     const u = current(s, sid),
       admin = u.role === "EXECUTIVE",
       now = new Date().toISOString();
+    if(trial&&files.length)check(files.reduce((n,f)=>n+f.size,0)<=500000,"Simulações aceitam até 500 KB por envio.");
+    if(files.length&&bulkBlocked(s)&&a.action!=="justify")check(false,"Armazenamento em reserva. Envie sem anexos.");
     if (["attendance", "review", "rules", "match", "cancelMeeting",
          "reprocess", "policy"].includes(a.action))
       check(!trial && canRecordAttendance(u));

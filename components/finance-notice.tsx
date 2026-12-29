@@ -1,4 +1,5 @@
 "use client";
+import {poll} from "./polling";
 import { useState, useEffect } from "react";
 import { X, Copy } from "lucide-react";
 
@@ -38,12 +39,12 @@ export default function FinanceNotice({
       }
     }
     void update();
-    const timer = setInterval(update, 60000);
+    const stop = poll(update,300000,true);
     document.addEventListener("visibilitychange", update);
     window.addEventListener("focus", update);
     return () => {
       controller.abort();
-      clearInterval(timer);
+      stop();
       window.removeEventListener("focus", update);
       document.removeEventListener("visibilitychange", update);
     };

@@ -1,3 +1,4 @@
+import {pressure} from "@/lib/portal/capacity";
 import {showAttendance} from "@/lib/portal/previews";
 import { canRecordAttendance } from "@/lib/portal/model";
 import { fileTicket, verifyTicket } from "@/lib/portal/download";
@@ -93,7 +94,7 @@ export async function GET(request: Request) {
       after(dispatch);
     if (!session.trial && state.meetToken && (section === "frequencia" || section === "calendario") &&
         canRecordAttendance(session.user) && session.user.role === "EXECUTIVE" &&
-        (Date.now() - (state.googleAgenda?.last || 0) > 300000 ||
+        (Date.now() - (state.googleAgenda?.last || 0) > (pressure(state)>=95?1200000:pressure(state)>=85?600000:300000) ||
           (state.googleAgenda && state.googleAgenda.worker !== process.env.VERCEL_DEPLOYMENT_ID)) &&
         (state.googleAgenda?.lease || 0) <= Date.now())
       after(resumeAgenda);
@@ -101,6 +102,7 @@ export async function GET(request: Request) {
     const headers = {
       "Cache-Control": "private, no-store",
       ETag: etag,
+      "X-Laia-Mode":String(pressure(state)),
       Vary: "Cookie",
     };
     if (request.headers.get("if-none-match") === etag)

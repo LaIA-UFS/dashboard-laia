@@ -15,7 +15,7 @@ if (!["--staged", "--message", "--history", "--source", "--assets", "--all"].inc
 const indicators = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /\b(?:gh[pousr]_[\w]{32,}|github_pat_[\w]{60,}|ntn_[\w-]{35,}|GOCSPX-[\w-]{20,}|1\/\/[\w-]{40,})\b/,
-  /(?:MFA_KEY|SESSION_SECRET|NOTION_(?:FORM_)?TOKEN|UPSTASH_REDIS_REST_TOKEN|KV_REST_API_TOKEN|GOOGLE_(?:REFRESH_TOKEN|CLIENT_SECRET)|VAPID_PRIVATE_KEY|CRON_SECRET)[ \t]*[:=][ \t]*["']?[A-Za-z0-9+_/.-]{22,}/,
+  /(?:LAIA_BACKUP_SECRET|LAIA_METRICS_KEY|LAIA_RESTORE_TOKEN|MFA_KEY|SESSION_SECRET|NOTION_(?:FORM_)?TOKEN|UPSTASH_REDIS_REST_TOKEN|KV_REST_API_TOKEN|GOOGLE_(?:REFRESH_TOKEN|CLIENT_SECRET)|VAPID_PRIVATE_KEY|CRON_SECRET)[ \t]*[:=][ \t]*["']?[A-Za-z0-9+_/.-]{22,}/,
   /(?:redis|rediss|postgresql):\/\/[^/\s]+:[^/\s]+@/i,
   /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[\w-]{35}\b|\b(?:npm_|vercel_)[\w-]{32,}\b/,
   /\bNEXT_PUBLIC_\w*(?:TOKEN|PASSWORD|PRIVATE_KEY|SECRET|DATABASE_URL|REDIS_URL|API_KEY)\b/i,
@@ -181,7 +181,7 @@ for (const dir of ["public", ".next/static", ".next/server/app"]) {
     check(data, "arquivo público");
     for (const [name, value] of Object.entries(process.env)) {
       if (
-        /(?:MFA_KEY|SECRET|PASSWORD|PASSWORD_HASH|TOKEN|PRIVATE_KEY|API_KEY|DATABASE_URL)$/.test(name) &&
+        /(?:LAIA_METRICS_KEY|MFA_KEY|SECRET|PASSWORD|PASSWORD_HASH|TOKEN|PRIVATE_KEY|API_KEY|DATABASE_URL)$/.test(name) &&
         value?.length >= 16 &&
         data.includes(value)
       ) {
