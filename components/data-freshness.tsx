@@ -1,5 +1,6 @@
 "use client";
 
+import {poll} from "./polling";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
@@ -28,10 +29,10 @@ export function DataFreshness({ source }: { source: DashboardData["source"] }) {
       } catch { /* Keep the current view during a temporary network failure. */ }
       finally { inFlight = false; }
     }
-    const timer = setInterval(check, 30000);
+    const stop = poll(check,90000,true);
     document.addEventListener("visibilitychange", check);
     return () => {
-      clearInterval(timer);
+      stop();
       controller.abort();
       document.removeEventListener("visibilitychange", check);
     };

@@ -76,6 +76,24 @@ export async function deliverAnonymous(text: string, team: string, copy?: string
   return sendMime(message.message);
 }
 
+export async function sendArchive(bytes:Buffer,day:string){
+ if(ADMIN_EMAIL!=="laia@dcomp.ufs.br"||!/^\d{4}-\d{2}-\d{2}$/.test(day)||bytes.subarray(0,9).toString()!=="LAIAMAP01")throw Error("Cópia não autorizada");
+ const partSize=10_000_000, parts=Math.ceil(bytes.length/partSize);
+ const tag=bytes.subarray(9,17).toString("hex");
+ const transport=createTransport({streamTransport:true,buffer:true,newline:"windows"});
+ for(let i=0;i<parts;i++){
+ const name="laia-"+day+"-"+tag+"-"+(i+1)+"-de-"+parts;
+ const message=await transport.sendMail({
+ from:{name:"LaIAMAP",address:ADMIN_EMAIL},to:ADMIN_EMAIL,
+ subject:"[LaIAMAP] Backup criptografado "+day+" ("+(i+1)+"/"+parts+") "+tag,
+ text:"Cópia institucional criptografada. Guarde todas as partes desta série. Não compartilhe a chave por e-mail.",
+ attachments:[{filename:name+".laia",content:bytes.subarray(i*partSize,(i+1)*partSize),contentType:"application/octet-stream"}],
+ disableFileAccess:true,disableUrlAccess:true,
+ });
+ await sendMime(message.message);
+ }
+}
+
 async function sendMime(bytes: unknown) {
   if(!Buffer.isBuffer(bytes))throw Error("E-mail indisponível");
   const {

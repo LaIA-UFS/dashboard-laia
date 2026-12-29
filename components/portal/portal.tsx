@@ -1,4 +1,5 @@
 "use client";
+import {observe} from "../polling";
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { View } from "@/lib/portal/model";
 import { Modal, Empty } from "./common";
@@ -43,6 +44,7 @@ export function Portal({ section }: { section: keyof typeof screens }) {
           cache: "no-store",
           headers: etag.current ? { "If-None-Match": etag.current } : {},
         });
+        observe(r);
         if (r.status === 403 && section === "frequencia") {
           location.replace("/perfil");
           return;

@@ -14,6 +14,8 @@ const routes = new Map([
   ["POST /api/conta", "account"],
   ["GET /api/meet", "oauth"],
   ["POST /api/meet/collect", "queue"],
+  ["GET /api/manutencao", "cron"],
+  ["GET /api/manutencao/repetir", "cron"],
   ["GET /api/entregas", "cron"],
   ["GET /api/entregas/retry", "cron"],
   ...[

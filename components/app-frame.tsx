@@ -1,5 +1,6 @@
 "use client";
 
+import {poll,setMode,observe} from "./polling";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -133,17 +134,20 @@ export function AppFrame({
   children,
   initiallyCollapsed = false,
   previewLabel,
+  initialMode=0,
 }: {
   user: Person;
   children: ReactNode;
   initiallyCollapsed?: boolean;
   previewLabel?:string;
+  initialMode?:number;
 }) {
   const [collapsed, setCollapsed] = useState(initiallyCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
   const [unread, setUnread] = useState(0);
   useEffect(() => {
+    setMode(initialMode);
     let busy = false;
     const refresh = async () => {
       if (busy || document.hidden) return;
@@ -162,6 +166,7 @@ export function AppFrame({
       busy = true;
       try {
         const r = await fetch("/api/portal", { cache: "no-store" });
+        observe(r);
         if (r.status === 401) {
           location.replace("/login");
           return;
@@ -191,7 +196,7 @@ export function AppFrame({
       ].includes(location.pathname)
     )
       void refresh();
-    const timer = setInterval(
+    const stop = poll(
       refresh,
         location.pathname === "/notificacoes"
         ? 8000
@@ -201,13 +206,13 @@ export function AppFrame({
     navigator.serviceWorker?.addEventListener("message", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
-      clearInterval(timer);
+      stop();
       window.removeEventListener("storage", refresh);
       navigator.serviceWorker?.removeEventListener("message", refresh);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("portal-count", update);
     };
-  }, [user.id, pathname]);
+  }, [user.id, pathname,initialMode]);
   const current = items(user).find((item) =>
     item.href === "/" ? pathname === "/" : pathname.startsWith(item.href),
   );

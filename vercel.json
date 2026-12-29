@@ -5,6 +5,8 @@
     }
   },
   "crons": [
+    { "path": "/api/manutencao", "schedule": "35 3 * * *" },
+    { "path": "/api/manutencao/repetir", "schedule": "10 5 * * *" },
     { "path": "/api/financeiro/sincronizar", "schedule": "0 11 * * *" },
     { "path": "/api/financeiro/repetir", "schedule": "0 14 * * *" },
     { "path": "/api/entregas", "schedule": "0 3 * * *" },

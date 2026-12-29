@@ -268,6 +268,8 @@ export type Job = {
   absenceWarning?: boolean;
 };
 export interface State {
+  capacity?: import("./capacity").Capacity;
+  trialWrite?: number;
   finance?: {
     until: number;
     periods: Record<string,Record<string,{sent?:boolean;claimed?:number;used?:boolean;confirming?:number}>>;

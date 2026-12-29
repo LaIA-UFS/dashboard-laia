@@ -38,3 +38,7 @@ client_secret*.json
 backups/
 exports/
 uploads/
+*.laia
+*.laia.*
+*.[lL][aA][iI][aA]
+*.[lL][aA][iI][aA].*

@@ -1,3 +1,4 @@
+import { pressure } from "./capacity.ts";
 import { randomUUID, createHash } from "node:crypto";
 import { transact } from "./store.ts";
 import { current, check } from "./accounts.ts";
@@ -15,6 +16,7 @@ export async function switchTrial(
   previous?: string,
 ) {
   const scope = trialScope(real, sid);
+  if(role!=="EXIT")check(pressure(real)<95,"Simulações suspensas para preservar a cota do banco.");
   const options = profiles(Object.values(real.users));
   const choice = options.find((o) => o.value === role);
   const specific = !["DIRECTOR", "MEMBER", "EXIT"].includes(role);

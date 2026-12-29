@@ -1,3 +1,4 @@
+import {bulkBlocked} from "./capacity.ts";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { z } from "zod";
@@ -54,6 +55,7 @@ export async function writeNews(sid: string, form: FormData) {
   return transact(async (state, files) => {
     const user = current(state, sid);
     check(canPublishNews(user));
+    check(!cover||!bulkBlocked(state),"Armazenamento em reserva. Tente enviar a capa mais tarde.");
     const list = await newsList();
     const id = action === "publish" ? randomUUID() : String(form.get("id"));
     const old = list.find(item => item.id === id);
