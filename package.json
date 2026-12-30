@@ -96,7 +96,7 @@
   },
   "overrides": {
     "@vercel/queue": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.31"
     }
   }
 }
