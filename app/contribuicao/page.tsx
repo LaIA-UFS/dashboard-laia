@@ -25,6 +25,10 @@ export default function Confirmation() {
     if (token.current) return;
     token.current = location.hash.slice(1);
     history.replaceState(null, "", "/contribuicao");
+    if (token.current === "previa") {
+      set("preview");
+      return;
+    }
     if (!token.current) {
       set("invalid");
       return;
@@ -41,6 +45,7 @@ export default function Confirmation() {
           {
             (
               {
+                preview: "Prévia do lembrete. Nenhum pagamento foi registrado.",
                 loading: "Verificando o link…",
                 done: "Pagamento informado. Obrigado!",
                 used: "Esta confirmação já foi registrada.",

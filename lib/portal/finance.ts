@@ -2,7 +2,8 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { check, Problem } from "./accounts.ts";
 import { safePermissions } from "./sheet.ts";
 import { accessToken } from "./meet.ts";
-import { deliver } from "./mail.ts";
+import { feeText, paidButton } from "./finance-email.ts";
+import { deliver, origin } from "./mail.ts";
 import { readState, transact } from "./store.ts";
 import {
   months,
@@ -54,25 +55,11 @@ export function reference(u: User, p: string) {
   return p + "." + signature(u, p);
 }
 export function reminder(u: User, p: string) {
+  const fee = { firstName: u.name.trim().split(/\s+/)[0], month: label(p), pix: pix() };
   return {
-    subject: "[LaIA] Contribuição mensal · " + label(p),
-    body: [
-      "Olá, " + u.name.split(" ")[0] + "!",
-      "",
-      "A contribuição de sustentabilidade financeira da LaIA referente a " +
-        label(p) +
-        " é de R$ 3,50.",
-      "",
-      "Chave Pix para copiar:",
-      pix(),
-      "",
-      "Por favor, encaminhe o comprovante ao Diretor de Finanças.",
-      "Os recursos são utilizados exclusivamente para a manutenção e a realização das atividades da Liga. Qualquer membro pode solicitar uma auditoria dos gastos.",
-      "",
-      "Se você já efetuou o pagamento referente a este mês, por favor, clique no botão abaixo para dar baixa na planilha de controle de inadimplência.",
-      "",
-      "A confirmação registra sua declaração de pagamento. Não encaminhe este link pessoal.",
-    ].join("\n"),
+    subject: "[LaIA] Contribuição mensal · " + fee.month,
+    body: feeText(fee, origin()),
+    fee,
     path: "/contribuicao#" + reference(u, p),
   };
 }
@@ -307,9 +294,11 @@ export async function runFinance(
                 address(u),
                 msg.subject,
                 msg.body,
-                "Já efetuei o pagamento",
+                paidButton,
                 msg.path,
                 "fee-" + p + "-" + key(u).slice(0, 24),
+                undefined,
+                msg.fee,
               );
               return true;
             } catch {

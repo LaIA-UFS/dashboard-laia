@@ -1,3 +1,4 @@
+import { feeHtml, type Fee } from "./finance-email.ts";
 import { createTransport } from "nodemailer";
 import { ADMIN_EMAIL } from "../auth/credentials.ts";
 export function origin() {
@@ -22,6 +23,7 @@ export async function deliver(
   path: string,
   id: string,
   pdf?: { filename: string; content: Buffer },
+  fee?: Fee,
 ) {
   if (pdf && to !== "laia@dcomp.ufs.br") throw Error("Destinatário inválido para ata");
   if (!/^[^\s@<>,;:"]+@[^\s@<>,;:"]+$/.test(to))
@@ -41,7 +43,7 @@ export async function deliver(
     subject: subject.replace(/[\r\n]/g, " "),
     messageId: "<" + id + "@" + ADMIN_EMAIL.split("@")[1] + ">",
     text: body + "\n\n" + button + ": " + url + "\n\n" + footer,
-    html:
+    html: fee ? feeHtml(fee, origin(), path) :
       '<main style="max-width:560px;margin:auto;padding:24px;background:#151425;color:#fff;font:16px/1.6 Space Grotesk,Arial,sans-serif"><strong style="color:#b7abff">LaIAMAP</strong><p>' +
       escape(body).replaceAll("\n", "<br>") +
       '</p><a style="display:inline-block;background:#623edd;padding:12px 18px;border-radius:10px;color:white" href="' +
