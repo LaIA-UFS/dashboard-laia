@@ -96,6 +96,8 @@ export async function sendArchive(bytes:Buffer,day:string){
  }
 }
 
+export class DeliveryUnknown extends Error {}
+
 async function sendMime(bytes: unknown) {
   if(!Buffer.isBuffer(bytes))throw Error("E-mail indisponível");
   const {
@@ -134,7 +136,11 @@ async function sendMime(bytes: unknown) {
       },
       body: JSON.stringify({ raw: bytes.toString("base64url") }),
     },
-  );
-  if (!response.ok || !(await response.json()).id)
+  ).catch(()=>{ throw new DeliveryUnknown(); });
+  if (!response.ok) {
+    if (response.status >= 500 || response.status === 408) throw new DeliveryUnknown();
     throw Error("Envio indisponível");
+  }
+  if (!(await response.json().catch(()=>null))?.id) throw new DeliveryUnknown();
 }
+

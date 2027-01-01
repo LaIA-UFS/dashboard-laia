@@ -218,3 +218,74 @@ test("visual financeiro: descongela as duas abas sem alterar pagamentos, fórmul
   }
   assert.throws(() => restyle(2027, []));
 });
+
+test("finance: falhas isoladas, baixa concorrente, resposta perdida e concorrência", async () => {
+  const { DeliveryUnknown } = await import("../lib/portal/mail.ts");
+  const { financeAlert, financeReason } =
+    await import("../lib/portal/finance.ts");
+  await transact((s) => {
+    for (const id of ["a", "b", "d", "e"])
+      s.users[id] = {
+        ...s.users.root,
+        id,
+        name: "Teste " + id,
+        role: "MEMBER",
+        contact: id + "@example.invalid",
+      };
+  });
+  const rows = [[null, null, marker(2027)], [], [], ["ID", "Nome", ...months]];
+  const api = {
+    tabs: async () => [{ title: title(2027) }],
+    rows: async (name) =>
+      name.startsWith("Análises")
+        ? Array.from({ length: 13 }, () => Array(9).fill(0))
+        : structuredClone(rows),
+    write: async (changes) => {
+      for (const {
+        updateCells: { start, rows: payload },
+      } of changes) {
+        const r = (rows[start.rowIndex] ??= []);
+        payload[0].values.forEach((v, j) => {
+          if (v.userEnteredValue?.stringValue)
+            r[start.columnIndex + j] = v.userEnteredValue.stringValue;
+        });
+      }
+      if (rows[6]?.[4] === due) rows[6][4] = paid;
+    },
+  };
+  const attempts = [];
+  const sync = async (date) =>
+    runFinance(
+      await readState(),
+      new Date(date + "T12:00:00Z"),
+      async (to) => {
+        attempts.push(to[0]);
+        if (to.startsWith("e")) throw new DeliveryUnknown();
+      },
+      async () => api,
+    );
+  await sync("2026-12-10");
+  rows[4][1] = "  TÉSTE   A ";
+  rows[5][1] = "Outra pessoa";
+  const both = await Promise.all([sync("2027-03-01"), sync("2027-03-01")]);
+  assert.ok(both.some((r) => r.blocked === 1));
+  assert.deepEqual(attempts.sort(), ["a", "e"]);
+  assert.equal(rows[6][4], paid);
+  rows[5][1] = "Teste b";
+  await transact((s) => {
+    for (const entry of Object.values(s.finance.periods["2027-03"]))
+      if (entry.claimed) entry.claimed = 1;
+  });
+  assert.equal((await sync("2027-03-02")).failed, 1);
+  assert.deepEqual(attempts, ["a", "e", "b"]);
+  assert.equal(financeReason(Error("private value")), "unavailable");
+  await financeAlert("2027-03", "header");
+  await financeAlert("2027-03", "header");
+  const notices = (await readState()).notices.filter(
+    (n) => n.key === "finance/2027-03/header",
+  );
+  assert.deepEqual(
+    notices.map((n) => n.user),
+    ["root"],
+  );
+});
