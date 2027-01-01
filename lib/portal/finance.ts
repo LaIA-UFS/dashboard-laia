@@ -161,9 +161,18 @@ const canon = (name: unknown) =>
     .trim()
     .replace(/\s+/g, " ")
     .toLowerCase();
+// Physical row indices must not change between reading and writing payments.
+export function firstMember(rows: Table) {
+  const headers = [1, 3].filter((i) =>
+    months.every((m, j) => canon(rows[i]?.[j + 2]) === canon(m)),
+  );
+  if (headers.length !== 1) throw Error("header");
+  return headers[0] + 1;
+}
 export function position(rows: Table, u: User) {
   const id = key(u);
-  const found = rows.findIndex((r, i) => i >= 4 && r[0] === id);
+  const start = firstMember(rows);
+  const found = rows.findIndex((r, i) => i >= start && r[0] === id);
   if (
     found !== -1 &&
     (canon(rows[found][1]) !== canon(u.name) ||
@@ -188,13 +197,26 @@ function cellWrite(
 }
 async function table(api: Client, year: number) {
   const rows = await api.rows(title(year), "A1:N" + (capacity + 4));
-  if (
-    canon(rows[0]?.[2]) !== canon(marker(year)) ||
-    months.some((m, i) => canon(rows[3]?.[i + 2]) !== canon(m))
-  )
+  const start = firstMember(rows);
+  if (![1, 2].some((i) => canon(rows[0]?.[i]) === canon(marker(year))))
+    throw Error("title");
+  if (start === 2 && !["integrante", "nome"].includes(canon(rows[1]?.[1])))
     throw Error("header");
   return rows;
 }
+async function summaryRows(api: Client, year: number) {
+  const data = await api.rows("Análises " + year, "A1:I17");
+  const offset = [2, 4].find((i) =>
+    months.every((m, j) => canon(data[i + j]?.[0]) === canon(m)),
+  );
+  if (
+    offset === undefined ||
+    canon(data[offset + 12]?.[0]) !== canon("ANO · " + year)
+  )
+    throw Error("formulas");
+  return data.slice(offset, offset + 13);
+}
+
 export async function prepare(
   api: Client,
   year: number,
@@ -220,7 +242,9 @@ export async function prepare(
     await api.write(template(year, blank));
   }
   const rows = await table(api, year);
+  const start = firstMember(rows);
   const writes: unknown[] = [];
+  const newcomers: User[] = [];
   for (const u of users) {
     let row: number;
     try {
@@ -231,12 +255,23 @@ export async function prepare(
     }
     if (
       row < 0 &&
-      rows.some((r, i) => i >= 4 && canon(r[1]) === canon(u.name))
+      rows.some((r, i) => i >= start && canon(r[1]) === canon(u.name))
     ) {
       blocked.add(key(u));
       continue;
     }
     if (row < 0) {
+      if (start === 2) {
+        // Compact sheets have no empty tail. Grow within the summary ranges.
+        if (
+          rows.length <= start + 1 ||
+          rows.length + newcomers.length >= capacity + start ||
+          !/^[a-f0-9]{64}$/.test(rows[rows.length - 1][0])
+        )
+          blocked.add(key(u));
+        else newcomers.push(u);
+        continue;
+      }
       row = rows.length;
       if (row >= capacity + 4) {
         blocked.add(key(u));
@@ -256,8 +291,34 @@ export async function prepare(
       rows[row][month + 1] = due;
     }
   }
+  if (newcomers.length) {
+    const index = rows.length - 1;
+    const sheetId = controlId(year);
+    writes.push({
+      insertDimension: {
+        range: {
+          sheetId,
+          dimension: "ROWS",
+          startIndex: index,
+          endIndex: index + newcomers.length,
+        },
+        inheritFromBefore: true,
+      },
+    });
+    writes.push({
+      updateCells: {
+        start: { sheetId, rowIndex: index, columnIndex: 0 },
+        rows: newcomers.map((u, i) => memberRow(key(u), u.name, index + 1 + i)),
+        fields: "userEnteredValue,userEnteredFormat.numberFormat",
+      },
+    });
+    if (month)
+      newcomers.forEach((_, i) =>
+        writes.push(cellWrite(year, index + i, month + 1, due)),
+      );
+  }
   await api.write(writes);
-  const stats = await api.rows("Análises " + year, "A5:I17");
+  const stats = await summaryRows(api, year);
   if (
     stats.length !== 13 ||
     stats.some(
@@ -282,7 +343,7 @@ export async function prepare(
 
 export function financeReason(e: unknown) {
   const m = e instanceof Error ? e.message : "";
-  return /^(?:environment|verification|occupied|capacity|header|formulas|identity|sharing|locale|roster|network|Sheets \d{3} (?:requests\[\d+\])?)$/.test(
+  return /^(?:environment|verification|occupied|capacity|header|title|formulas|identity|sharing|locale|roster|network|Sheets \d{3} (?:requests\[\d+\])?)$/.test(
     m,
   )
     ? m
@@ -491,7 +552,7 @@ export async function confirmPayment(
       column = Number(p.slice(5)) + 1;
     const rows = await table(api, year),
       row = position(rows, u);
-    check(row >= 4);
+    check(row >= firstMember(rows));
     if (rows[row][column] !== paid)
       await api.write([cellWrite(year, row, column, paid)]);
     ok = true;
@@ -512,6 +573,7 @@ export async function applyFinanceDesign() {
   const api = await connect((await readState()).meetToken);
   const year = firstYear;
   const before = await table(api, year);
+  if (firstMember(before) !== 4) throw Error("header");
   const changes = restyle(year, await api.design());
   await api.write(changes);
   const sheets = (await api.design()).filter((s) =>
@@ -527,7 +589,7 @@ export async function applyFinanceDesign() {
     });
   const unchanged =
     JSON.stringify(before) === JSON.stringify(await table(api, year));
-  const totals = await api.rows("Análises " + year, "A5:I17");
+  const totals = await summaryRows(api, year);
   const valid =
     totals.length === 13 &&
     totals.every(

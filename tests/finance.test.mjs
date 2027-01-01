@@ -76,9 +76,7 @@ test("finance: fluxo anual, recusa de terceiros, baixa manual e reexecução", a
   const api = {
     tabs: async () => [{ sheetId: 0, title: title(2027) }],
     rows: async (name) =>
-      name.startsWith("Análises")
-        ? Array.from({ length: 13 }, () => Array(9).fill(0))
-        : structuredClone(rows),
+      name.startsWith("Análises") ? summaryFixture(4) : structuredClone(rows),
     write: async (changes) => {
       for (const {
         updateCells: { start, rows: payload },
@@ -237,9 +235,7 @@ test("finance: falhas isoladas, baixa concorrente, resposta perdida e concorrên
   const api = {
     tabs: async () => [{ title: title(2027) }],
     rows: async (name) =>
-      name.startsWith("Análises")
-        ? Array.from({ length: 13 }, () => Array(9).fill(0))
-        : structuredClone(rows),
+      name.startsWith("Análises") ? summaryFixture(4) : structuredClone(rows),
     write: async (changes) => {
       for (const {
         updateCells: { start, rows: payload },
@@ -288,4 +284,76 @@ test("finance: falhas isoladas, baixa concorrente, resposta perdida e concorrên
     notices.map((n) => n.user),
     ["root"],
   );
+});
+
+function summaryFixture(start) {
+  return [
+    ...Array.from({ length: start }, () => []),
+    ...[...months, "ANO · 2027"].map((m) => [m, ...Array(8).fill(0)]),
+  ];
+}
+test("finance: planilha compacta, baixa na primeira linha, meses invertidos e novo integrante", async () => {
+  const { prepare, firstMember } = await import("../lib/portal/finance.ts");
+  const { createHash } = await import("node:crypto");
+  const id = (u) =>
+    createHash("sha256")
+      .update("finance-v1:" + u.id)
+      .digest("hex");
+  const state = await readState();
+  const { a, b, d, e } = state.users;
+  const rows = [
+    ["", marker(2027)],
+    ["ID", "Integrante", ...months],
+    ...[a, b, d].map((u) => [id(u), "    " + u.name]),
+  ];
+  rows[3][6] = paid;
+  const api = {
+    tabs: async () => [{ sheetId: 0, title: title(2027) }],
+    rows: async (name) =>
+      name.startsWith("Análises") ? summaryFixture(2) : structuredClone(rows),
+    write: async (changes) => {
+      for (const { insertDimension, updateCells } of changes) {
+        if (insertDimension) {
+          const { startIndex, endIndex } = insertDimension.range;
+          rows.splice(
+            startIndex,
+            0,
+            ...Array.from({ length: endIndex - startIndex }, () => []),
+          );
+          continue;
+        }
+        const { start, rows: payload } = updateCells;
+        payload.forEach((r, k) =>
+          r.values.forEach((v, j) => {
+            if (v.userEnteredValue?.stringValue)
+              rows[start.rowIndex + k][start.columnIndex + j] =
+                v.userEnteredValue.stringValue;
+          }),
+        );
+      }
+    },
+  };
+  const messages = [];
+  const sync = () =>
+    runFinance(
+      state,
+      new Date("2027-05-01T12:00:00Z"),
+      async (...m) => messages.push(m),
+      async () => api,
+    );
+  assert.equal((await sync()).sent, 3);
+  assert.equal(rows[3][6], paid);
+  assert.equal(position(rows, d), 5);
+  assert.equal(position(rows, e), 4);
+  assert.equal(firstMember(rows), 2);
+  assert.equal(
+    await confirmPayment(reference(a, "2027-05"), "a", async () => api),
+    true,
+  );
+  assert.equal(rows[2][6], paid);
+  assert.equal((await sync()).sent, 0);
+  assert.equal(messages.length, 3);
+  [rows[1][2], rows[1][3]] = [rows[1][3], rows[1][2]];
+  await assert.rejects(prepare(api, 2027, [a], 2), /header/);
+  assert.equal(rows[2][3], undefined);
 });
