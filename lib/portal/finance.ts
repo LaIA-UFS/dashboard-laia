@@ -3,7 +3,8 @@ import { check, Problem } from "./accounts.ts";
 import { safePermissions } from "./sheet.ts";
 import { accessToken } from "./meet.ts";
 import { feeText, paidButton } from "./finance-email.ts";
-import { deliver, origin } from "./mail.ts";
+import { deliver, origin, DeliveryUnknown } from "./mail.ts";
+import { notify } from "./access.ts";
 import { readState, transact } from "./store.ts";
 import {
   months,
@@ -55,7 +56,11 @@ export function reference(u: User, p: string) {
   return p + "." + signature(u, p);
 }
 export function reminder(u: User, p: string) {
-  const fee = { firstName: u.name.trim().split(/\s+/)[0], month: label(p), pix: pix() };
+  const fee = {
+    firstName: u.name.trim().split(/\s+/)[0],
+    month: label(p),
+    pix: pix(),
+  };
   return {
     subject: "[LaIA] Contribuição mensal · " + fee.month,
     body: feeText(fee, origin()),
@@ -76,17 +81,32 @@ export async function connect(secret?: string) {
   const token = await accessToken(secret);
   const base = "https://sheets.googleapis.com/v4/spreadsheets/" + id;
   async function request(url: string, body?: unknown) {
-    const r = await fetch(url, {
-      method: body ? "POST" : "GET",
-      redirect: "error",
-      cache: "no-store",
-      signal: AbortSignal.timeout(12000),
-      headers: {
-        Authorization: "Bearer " + token,
-        "Content-Type": "application/json",
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    // Only repeat safe reads. Never replay a batch mutation on a lost response.
+    const read = () =>
+      fetch(url, {
+        method: body ? "POST" : "GET",
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.timeout(12000),
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    let r: Response | undefined;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        r = await read();
+        if (body || (r.status !== 429 && r.status < 500) || attempt === 1)
+          break;
+        await r.body?.cancel();
+      } catch (e) {
+        if (body || attempt === 1) throw e;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+    }
+    if (!r) throw Error("network");
     if (!r.ok) {
       const e = await r.json().catch(() => ({}));
       const index =
@@ -134,12 +154,19 @@ export async function connect(secret?: string) {
   };
 }
 type Client = Awaited<ReturnType<typeof connect>>;
+const canon = (name: unknown) =>
+  String(name ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
 export function position(rows: Table, u: User) {
   const id = key(u);
   const found = rows.findIndex((r, i) => i >= 4 && r[0] === id);
   if (
     found !== -1 &&
-    (rows[found][1] !== u.name ||
+    (canon(rows[found][1]) !== canon(u.name) ||
       rows.findIndex((r, i) => i > found && r[0] === id) !== -1)
   )
     throw Error("identity");
@@ -162,8 +189,8 @@ function cellWrite(
 async function table(api: Client, year: number) {
   const rows = await api.rows(title(year), "A1:N" + (capacity + 4));
   if (
-    rows[0]?.[2] !== marker(year) ||
-    months.some((m, i) => rows[3]?.[i + 2] !== m)
+    canon(rows[0]?.[2]) !== canon(marker(year)) ||
+    months.some((m, i) => canon(rows[3]?.[i + 2]) !== canon(m))
   )
     throw Error("header");
   return rows;
@@ -173,13 +200,18 @@ export async function prepare(
   year: number,
   users: User[],
   month: number,
+  blocked = new Set<string>(),
 ) {
   const tabs = await api.tabs();
   if (
-    !tabs.some((t) => t.sheetId === controlId(year) && t.title === title(year))
+    !tabs.some(
+      (t) => (t.sheetId ?? 0) === controlId(year) && t.title === title(year),
+    )
   ) {
     const blank =
-      tabs.length === 1 && tabs[0].sheetId === 0 && tabs[0].title === "Página1";
+      tabs.length === 1 &&
+      (tabs[0].sheetId ?? 0) === 0 &&
+      tabs[0].title === "Página1";
     if (
       year === firstYear &&
       (!blank || (await api.rows("Página1", "A1:Z1000")).length)
@@ -190,10 +222,26 @@ export async function prepare(
   const rows = await table(api, year);
   const writes: unknown[] = [];
   for (const u of users) {
-    let row = position(rows, u);
+    let row: number;
+    try {
+      row = position(rows, u);
+    } catch {
+      blocked.add(key(u));
+      continue;
+    }
+    if (
+      row < 0 &&
+      rows.some((r, i) => i >= 4 && canon(r[1]) === canon(u.name))
+    ) {
+      blocked.add(key(u));
+      continue;
+    }
     if (row < 0) {
       row = rows.length;
-      if (row >= capacity + 4) throw Error("capacity");
+      if (row >= capacity + 4) {
+        blocked.add(key(u));
+        continue;
+      }
       writes.push({
         updateCells: {
           start: { sheetId: controlId(year), rowIndex: row, columnIndex: 0 },
@@ -217,7 +265,51 @@ export async function prepare(
     )
   )
     throw Error("formulas");
-  return rows;
+  // Read back the committed values. A payment or row move can occur while preparing.
+  const verified = month ? await table(api, year) : rows;
+  for (const u of users) {
+    if (blocked.has(key(u))) continue;
+    try {
+      const row = position(verified, u);
+      if (row < 0 || (month && ![due, paid].includes(verified[row][month + 1])))
+        blocked.add(key(u));
+    } catch {
+      blocked.add(key(u));
+    }
+  }
+  return verified;
+}
+
+export function financeReason(e: unknown) {
+  const m = e instanceof Error ? e.message : "";
+  return /^(?:environment|verification|occupied|capacity|header|formulas|identity|sharing|locale|roster|network|Sheets \d{3} (?:requests\[\d+\])?)$/.test(
+    m,
+  )
+    ? m
+    : "unavailable";
+}
+
+export async function financeAlert(p: string, reason: string) {
+  await transact((s) => {
+    for (const u of Object.values(s.users)) {
+      if (
+        (u.id === "root" || u.role === "EXECUTIVE") &&
+        u.status === "ACTIVE" &&
+        !u.trial &&
+        !u.detached
+      )
+        notify(
+          s,
+          u.id,
+          "Contribuição de " +
+            label(p) +
+            " · execução incompleta (" +
+            reason +
+            "). Confira a planilha e os registros antes de reenviar.",
+          { key: "finance/" + p + "/" + reason },
+        );
+    }
+  });
 }
 
 export async function runFinance(
@@ -253,17 +345,20 @@ export async function runFinance(
     const ledger = (await readState()).finance!.periods[p];
     const cohort = users.filter((u) => !month || ledger[key(u)]);
     const api = await open(state.meetToken);
-    const rows = await prepare(api, year, cohort, month);
+    const blocked = new Set<string>();
+    const rows = await prepare(api, year, cohort, month, blocked);
+    if (blocked.size) console.error("finance:row-conflict", blocked.size);
     let sent = 0,
       failed = 0;
     if (month) {
       const queue = cohort.filter(
         (u) =>
+          !blocked.has(key(u)) &&
           !ledger[key(u)].sent &&
           !ledger[key(u)].used &&
           rows[position(rows, u)][month + 1] === due,
       );
-      for (let i = 0; i < queue.length && Date.now() - now < 85000; i += 5) {
+      for (let i = 0; i < queue.length && Date.now() - now < 120000; i += 5) {
         const batch = queue.slice(i, i + 5);
         const selected = await transact((s) =>
           batch.filter((u) => {
@@ -271,14 +366,15 @@ export async function runFinance(
             if (
               item.sent ||
               item.used ||
-              (item.claimed && item.claimed > now - 3600000) ||
+              item.claimed ||
+              (item.confirming && item.confirming > Date.now()) ||
               !s.users[u.id] ||
               !active(s.users[u.id]) ||
               address(u) !== address(s.users[u.id])
             )
               return false;
             if (
-              !address(u) ||
+              !/^\S+@[^\s@]+\.[^\s@]+$/.test(address(u)) ||
               users.filter((x) => address(x) === address(u)).length !== 1
             )
               return false;
@@ -301,8 +397,14 @@ export async function runFinance(
                 msg.fee,
               );
               return true;
-            } catch {
-              return false;
+            } catch (error) {
+              const unknown = error instanceof DeliveryUnknown;
+              console.error(
+                unknown
+                  ? "finance:gmail-uncertain"
+                  : "finance:delivery-rejected",
+              );
+              return unknown ? null : false;
             }
           }),
         );
@@ -310,14 +412,23 @@ export async function runFinance(
           selected.forEach((u, j) => {
             const item = s.finance!.periods[p][key(u)];
             if (results[j]) item.sent = true;
-            delete item.claimed;
+            // Uncertain dispatches require reconciliation rather than a duplicate.
+            if (results[j] !== null) delete item.claimed;
           }),
         );
         sent += results.filter(Boolean).length;
       }
-      failed = queue.length - sent;
+      failed = queue.length - sent + blocked.size;
     }
-    return { year, month, members: cohort.length, deliverable, sent, failed };
+    return {
+      year,
+      month,
+      members: cohort.length,
+      deliverable,
+      sent,
+      failed,
+      blocked: blocked.size,
+    };
   } finally {
     await transact((s) => {
       if (s.finance?.until === now + 180000) s.finance.until = 0;
